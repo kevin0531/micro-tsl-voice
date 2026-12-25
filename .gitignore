@@ -1,0 +1,12 @@
+node_modules/
+.next/
+out/
+.gh-pages-api-stash/
+/data/
+.env
+.env.local
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+*.tsbuildinfo
+.DS_Store

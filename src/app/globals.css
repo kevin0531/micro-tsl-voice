@@ -1,0 +1,99 @@
+@import "tailwindcss";
+
+:root {
+  --bg-paper: #f7f8f6;
+  --bg-surface: #ffffff;
+  --bg-muted: #edf2ef;
+  --border-subtle: #d4ded9;
+  --border-strong: #9eb3aa;
+  --ink-primary: #142622;
+  --ink-secondary: #415952;
+  --accent-sign: #0f6b5e;
+  --accent-sign-hover: #0b564b;
+  --accent-sign-soft: #e3f2ef;
+  --accent-nmm: #b86200;
+  --accent-nmm-soft: #fdf1e1;
+  --accent-reject: #b83227;
+  --accent-reject-soft: #fbeae8;
+}
+
+html {
+  background-color: var(--bg-paper);
+  color: var(--ink-primary);
+  text-autospace: normal;
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--bg-paper);
+  color: var(--ink-primary);
+  font-family: var(--font-noto-sans-tc), var(--font-plus-jakarta), -apple-system, BlinkMacSystemFont, sans-serif;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+.skip-link:focus-visible {
+  position: fixed;
+  top: 0.75rem;
+  left: 0.75rem;
+  z-index: 100;
+  background: var(--ink-primary);
+  color: #ffffff;
+  padding: 0.65rem 1rem;
+  border-radius: 0.5rem;
+  font-weight: 600;
+}
+
+:where(a:any-link, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 3px solid var(--accent-nmm);
+  outline-offset: 2px;
+}
+
+dialog::backdrop {
+  background: rgba(20, 38, 34, 0.56);
+  backdrop-filter: blur(2px);
+}
+
+dialog[open] {
+  margin: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: 1rem;
+  padding: 0;
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  max-width: min(94vw, 640px);
+  width: 100%;
+  box-shadow: 0 24px 60px rgba(20, 38, 34, 0.22);
+}
+
+dialog.fullscreen-card[open] {
+  max-width: min(96vw, 960px);
+  min-height: min(76vh, 620px);
+  background: #142622;
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -11,7 +11,6 @@ import {
   FlipHorizontal2,
   Hand,
   Loader2,
-  PanelTop,
   Plus,
   RefreshCw,
   Send,
@@ -202,7 +201,6 @@ export function SignStudio({
   const [autoNextMissing, setAutoNextMissing] = useState(true);
   const [batchMissingRunning, setBatchMissingRunning] = useState(false);
   const [showContributeDrawer, setShowContributeDrawer] = useState(false);
-  const [mobileSplitLocked, setMobileSplitLocked] = useState(false);
   const [enableTripleClear, setEnableTripleClear] = useState(true);
   const [tripleClearProgress, setTripleClearProgress] = useState<{ term: string; count: number } | null>(null);
   const enableTripleClearRef = useRef(enableTripleClear);
@@ -316,21 +314,6 @@ export function SignStudio({
   useEffect(() => {
     if (slots.length > 0) setShowContributeDrawer(true);
   }, [slots.length]);
-
-  // Prevent background body scrolling while mobile 40/60 split-screen lock is active
-  useEffect(() => {
-    if (!mobileSplitLocked) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMobileSplitLocked(false);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.body.style.overflow = prevOverflow;
-      window.removeEventListener('keydown', onKeyDown);
-    };
-  }, [mobileSplitLocked]);
 
   const handleCompose = useCallback(
     async (overrideQueue?: GlossToken[]) => {
@@ -1565,32 +1548,15 @@ export function SignStudio({
   };
 
   return (
-    <div
-      className={
-        mobileSplitLocked
-          ? 'fixed inset-0 z-40 flex h-[100dvh] flex-col bg-[var(--bg-paper)] lg:static lg:z-auto lg:mx-auto lg:grid lg:h-auto lg:max-w-none lg:grid-cols-12 lg:items-start lg:gap-6 lg:bg-transparent'
-          : 'mx-auto flex max-w-2xl flex-col gap-3 lg:max-w-none lg:grid lg:grid-cols-12 lg:items-start lg:gap-6'
-      }
-    >
-      {/* 1. Primary Camera Viewport (Top ~36-40% on mobile; Top-Left 7 cols on desktop) */}
+    <div className="flex min-h-0 flex-1 flex-col lg:grid lg:grid-cols-12 lg:items-start lg:gap-6">
+      {/* 1. Top Fixed Camera Pane on Mobile (~38-40% viewport height, ALWAYS visible while translating OR recording!); Left 7 cols on Desktop */}
       <section
-        className={
-          mobileSplitLocked
-            ? 'flex shrink-0 flex-col lg:col-span-7 lg:row-start-1'
-            : 'order-1 flex flex-col lg:col-span-7 lg:row-start-1'
-        }
+        className="flex shrink-0 flex-col lg:col-span-7 lg:row-start-1"
         aria-label="即時手語鏡頭溝通區"
       >
-        {/* Streamlined Mobile-First Camera Card */}
-        <div
-          className={
-            mobileSplitLocked
-              ? 'flex flex-col overflow-hidden border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-sm lg:rounded-2xl lg:border lg:shadow-none'
-              : 'overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]'
-          }
-        >
+        <div className="overflow-hidden border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-xs lg:rounded-2xl lg:border lg:shadow-none">
           {/* Compact top control bar */}
-          <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-[var(--border-subtle)] px-2.5 py-2 sm:gap-2 sm:px-4 sm:py-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-[var(--border-subtle)] px-2.5 py-1.5 sm:gap-2 sm:px-4 sm:py-2.5">
             <div
               className="inline-flex rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-paper)] p-0.5"
               role="group"
@@ -1608,7 +1574,7 @@ export function SignStudio({
                   type="button"
                   aria-pressed={recognitionMode === m.id}
                   onClick={() => setRecognitionMode(m.id)}
-                  className={`min-h-[34px] rounded-lg px-2.5 text-xs font-bold transition-colors sm:min-h-[36px] sm:px-3 ${
+                  className={`min-h-[32px] rounded-lg px-2.5 text-xs font-bold transition-colors sm:min-h-[36px] sm:px-3 ${
                     recognitionMode === m.id
                       ? 'bg-[var(--ink-primary)] text-white'
                       : 'text-[var(--ink-secondary)] hover:bg-white'
@@ -1620,21 +1586,6 @@ export function SignStudio({
             </div>
 
             <div className="flex items-center gap-1.5">
-              {/* Mobile-only 1-tap 40/60 split-screen lock toggle */}
-              <button
-                type="button"
-                aria-pressed={mobileSplitLocked}
-                onClick={() => setMobileSplitLocked((v) => !v)}
-                className={`inline-flex min-h-[36px] items-center gap-1 rounded-lg border px-2.5 text-xs font-bold transition-colors lg:hidden ${
-                  mobileSplitLocked
-                    ? 'border-[var(--ink-primary)] bg-[var(--ink-primary)] text-white'
-                    : 'border-[var(--border-strong)] bg-white text-[var(--ink-primary)] hover:bg-[var(--bg-muted)]'
-                }`}
-                title="在手機上鎖定上方 40% 鏡頭、下方 60% 翻譯文字與操作按鈕"
-              >
-                <PanelTop className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{mobileSplitLocked ? '解除鎖定' : '鎖定分屏'}</span>
-              </button>
               {cameraActive && (
                 <>
                   <button
@@ -1645,7 +1596,7 @@ export function SignStudio({
                       setMirrored(next === 'user');
                       void startCamera(next);
                     }}
-                    className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg border border-[var(--border-subtle)] text-[var(--ink-primary)] hover:bg-[var(--bg-muted)] sm:min-h-[38px] sm:min-w-[38px]"
+                    className="inline-flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg border border-[var(--border-subtle)] text-[var(--ink-primary)] hover:bg-[var(--bg-muted)] sm:min-h-[38px] sm:min-w-[38px]"
                     aria-label="切換前後鏡頭"
                     title="切換前後鏡頭"
                   >
@@ -1657,7 +1608,7 @@ export function SignStudio({
                     aria-pressed={mirrored}
                     aria-label="鏡像翻轉"
                     title="鏡像翻轉"
-                    className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg border border-[var(--border-subtle)] text-[var(--ink-primary)] hover:bg-[var(--bg-muted)] sm:min-h-[38px] sm:min-w-[38px]"
+                    className="inline-flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg border border-[var(--border-subtle)] text-[var(--ink-primary)] hover:bg-[var(--bg-muted)] sm:min-h-[38px] sm:min-w-[38px]"
                   >
                     <FlipHorizontal2 className="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -1667,7 +1618,7 @@ export function SignStudio({
                 type="button"
                 disabled={cameraLoading}
                 onClick={() => (cameraActive ? stopCamera() : void startCamera())}
-                className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-3 text-xs font-bold transition-colors sm:min-h-[40px] sm:px-3.5 sm:text-sm ${
+                className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-xl px-3 text-xs font-bold transition-colors sm:min-h-[40px] sm:px-3.5 sm:text-sm ${
                   cameraActive
                     ? 'bg-[var(--accent-reject)] text-white hover:opacity-90'
                     : 'bg-[var(--accent-sign)] text-white hover:bg-[var(--accent-sign-hover)]'
@@ -1685,14 +1636,8 @@ export function SignStudio({
             </div>
           </div>
 
-          {/* Video + Skeleton Canvas Container (compact ~34-36dvh on phones so Translation card sits right below in 1 screen!) */}
-          <div
-            className={
-              mobileSplitLocked
-                ? 'relative h-[30dvh] min-h-[175px] w-full bg-[#101e1b] lg:aspect-[4/3] lg:h-auto'
-                : 'relative h-[33dvh] min-h-[196px] max-h-[280px] w-full bg-[#101e1b] sm:aspect-[4/3] sm:h-auto sm:max-h-none'
-            }
-          >
+          {/* Video + Skeleton Canvas Container (pinned ~28-30dvh on mobile so top camera & bottom controls share 1 screen!) */}
+          <div className="relative h-[28dvh] min-h-[168px] max-h-[250px] w-full bg-[#101e1b] lg:aspect-[4/3] lg:h-auto lg:max-h-none">
             <video
               ref={videoRef}
               playsInline
@@ -1848,117 +1793,20 @@ export function SignStudio({
               </label>
             </div>
           </div>
+        </div>
+      </section>
 
-          {/* Digits 0-10 One-Click Recalibration Strip — Curator ONLY (hidden from regular users) */}
-          {recognitionMode === 'digits' && isCurator && (
-            <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-paper)] px-4 py-3">
-              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-bold text-[var(--ink-primary)]">
-                  點任一數字新增你的比法骨架（每個數字最多可存 3 個骨架）
-                </span>
-                <span className="text-[11px] text-[var(--accent-sign)]">
-                  常用校正：5、6、7、10
-                </span>
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10'].map((digit) => {
-                  const personalSlot = slots.find(
-                    (s) => s.term === digit || s.terms.includes(digit)
-                  );
-                  const lexEntry = lexiconEntries.find(
-                    (e) => e.category === '數字（固定）' && e.term === digit
-                  );
-                  const skeletonCount = Math.max(
-                    personalSlot?.samples.length ?? 0,
-                    lexEntry?.canonicalMotions?.length ?? 0
-                  );
-                  const isFull = skeletonCount >= 3;
-                  return (
-                    <button
-                      key={digit}
-                      type="button"
-                      disabled={recordingSlotIndex !== null || isFull}
-                      onClick={() => void calibrateSpecificTerm(digit)}
-                      className={`tabular-nums inline-flex min-h-[36px] items-center gap-1 rounded-lg border px-2.5 text-xs font-bold transition-colors disabled:opacity-50 ${
-                        skeletonCount > 0
-                          ? 'border-[var(--accent-sign)] bg-[var(--accent-sign)] text-white'
-                          : ['5', '6', '7', '10'].includes(digit)
-                            ? 'border-[var(--accent-nmm)] bg-[var(--accent-nmm-soft)] text-[var(--accent-nmm)] hover:bg-[var(--accent-nmm)] hover:text-white'
-                            : 'border-[var(--border-subtle)] bg-white text-[var(--ink-primary)] hover:border-[var(--accent-sign)]'
-                      }`}
-                      title={
-                        isFull
-                          ? `數字 ${digit} 已達 3/3 個骨架上限，請先刪除舊骨架再新增`
-                          : `點擊為數字 ${digit} 新增第 ${skeletonCount + 1} / 3 個骨架`
-                      }
-                    >
-                      <Camera className="h-3 w-3" aria-hidden="true" />
-                      <span>拍 {digit}</span>
-                      {skeletonCount > 0 && (
-                        <span className="rounded bg-white/20 px-1 text-[10px]">
-                          {skeletonCount}/3
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {/* English A-Z One-Click Recalibration Strip — Curator ONLY (hidden from regular users) */}
-          {recognitionMode === 'english' && isCurator && (
-            <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-paper)] px-4 py-3">
-              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-bold text-[var(--ink-primary)]">
-                  點任一英文字母新增你的比法骨架（每個字母最多可存 3 個骨架）
-                </span>
-              </div>
-              <div className="flex flex-wrap gap-1">
-                {'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map((letter) => {
-                  const pSlot = slots.find((s) => s.term === letter);
-                  const lEntry = lexiconEntries.find(
-                    (e) => e.category === '英文（固定）' && e.term === letter
-                  );
-                  const count = Math.max(
-                    pSlot?.samples.length ?? 0,
-                    lEntry?.canonicalMotions?.length ?? 0
-                  );
-                  const isFull = count >= 3;
-                  return (
-                    <button
-                      key={letter}
-                      type="button"
-                      disabled={recordingSlotIndex !== null || isFull}
-                      onClick={() => void calibrateSpecificTerm(letter)}
-                      className={`inline-flex min-h-[32px] min-w-[38px] items-center justify-center gap-0.5 rounded-md border px-1.5 text-xs font-bold transition-colors disabled:opacity-50 ${
-                        count > 0
-                          ? 'border-[var(--accent-sign)] bg-[var(--accent-sign)] text-white'
-                          : 'border-[var(--border-subtle)] bg-white text-[var(--ink-primary)] hover:border-[var(--accent-sign)]'
-                      }`}
-                      title={
-                        isFull
-                          ? `英文 ${letter} 已達 3/3 骨架上限`
-                          : `點擊為英文 ${letter} 新增第 ${count + 1} / 3 個骨架`
-                      }
-                    >
-                      <span>{letter}</span>
-                      {count > 0 && <span className="text-[9px] opacity-85">{count}/3</span>}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {/* Digits / English Spelling Buffer Bar */}
-          {(recognitionMode === 'digits' || recognitionMode === 'english' || spellBuffer) && (
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] bg-[var(--accent-nmm-soft)] px-4 py-2.5">
-              <div className="flex items-center gap-2">
+      {/* Bottom Scrollable Half on Mobile (~60% independent scroll while Camera stays pinned on top!); Transparent on Desktop via lg:contents */}
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-3 py-3 lg:contents">
+        {/* Digits / English Spelling Buffer Bar (compact strip right below pinned Camera when active) */}
+        {(recognitionMode === 'digits' || recognitionMode === 'english' || spellBuffer) && (
+          <div className="order-1 lg:col-span-7 lg:col-start-1 lg:row-start-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--accent-nmm)]/35 bg-[var(--accent-nmm-soft)] px-3.5 py-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="text-xs font-bold text-[var(--accent-nmm)]">
                   {recognitionMode === 'digits' ? '數字緩衝區' : '英文拼字緩衝區'}
                 </span>
-                <span className="tabular-nums rounded-lg bg-white px-3 py-1 text-base font-bold tracking-wider text-[var(--ink-primary)]">
+                <span className="tabular-nums rounded-lg bg-white px-3 py-1 text-sm font-bold tracking-wider text-[var(--ink-primary)] sm:text-base">
                   {spellBuffer || '（穩定比出手形約 0.6 秒自動輸入）'}
                 </span>
                 {spellBuffer.length >= 2 && (() => {
@@ -1991,14 +1839,14 @@ export function SignStudio({
                     <button
                       type="button"
                       onClick={() => setSpellBuffer((b) => b.slice(0, -1))}
-                      className="min-h-[36px] rounded-lg border border-[var(--border-subtle)] bg-white px-2.5 text-xs font-semibold"
+                      className="min-h-[34px] rounded-lg border border-[var(--border-subtle)] bg-white px-2.5 text-xs font-semibold"
                     >
                       退格
                     </button>
                     <button
                       type="button"
                       onClick={commitSpellBuffer}
-                      className="inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-[var(--accent-nmm)] px-3 text-xs font-semibold text-white"
+                      className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-[var(--accent-nmm)] px-3 text-xs font-semibold text-white"
                     >
                       <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                       加入組句列
@@ -2007,20 +1855,122 @@ export function SignStudio({
                 )}
               </div>
             </div>
-          )}
-        </div>
-      </section>
+          </div>
+        )}
 
-      {/* 3. Collapsible「提供的手語動作」Section: order-3 AT BOTTOM on mobile (never blocks Translation!), Bottom-Left 7 cols on desktop */}
-      <section
-        className={
-          mobileSplitLocked
-            ? 'hidden lg:col-span-7 lg:col-start-1 lg:row-start-2 lg:block'
-            : 'order-3 lg:col-span-7 lg:col-start-1 lg:row-start-2'
-        }
-        aria-label="提供的手語動作與詞庫待補清單"
-      >
-        <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+        {/* Curator Digits / English Recalibration Grid (below Translation on mobile so Translation stays top of bottom pane; camera stays pinned while tapping any digit/letter!) */}
+        {isCurator && (recognitionMode === 'digits' || recognitionMode === 'english') && (
+          <div className="order-3 lg:col-span-7 lg:col-start-1 lg:row-start-3">
+            {/* Digits 0-10 One-Click Recalibration Strip — Curator ONLY */}
+            {recognitionMode === 'digits' && (
+              <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-3">
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-[var(--ink-primary)]">
+                    點任一數字新增你的比法骨架（每個數字最多可存 3 個骨架）
+                  </span>
+                  <span className="text-[11px] text-[var(--accent-sign)]">
+                    常用校正：5、6、7、10
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10'].map((digit) => {
+                    const personalSlot = slots.find(
+                      (s) => s.term === digit || s.terms.includes(digit)
+                    );
+                    const lexEntry = lexiconEntries.find(
+                      (e) => e.category === '數字（固定）' && e.term === digit
+                    );
+                    const skeletonCount = Math.max(
+                      personalSlot?.samples.length ?? 0,
+                      lexEntry?.canonicalMotions?.length ?? 0
+                    );
+                    const isFull = skeletonCount >= 3;
+                    return (
+                      <button
+                        key={digit}
+                        type="button"
+                        disabled={recordingSlotIndex !== null || isFull}
+                        onClick={() => void calibrateSpecificTerm(digit)}
+                        className={`tabular-nums inline-flex min-h-[34px] items-center gap-1 rounded-lg border px-2.5 text-xs font-bold transition-colors disabled:opacity-50 ${
+                          skeletonCount > 0
+                            ? 'border-[var(--accent-sign)] bg-[var(--accent-sign)] text-white'
+                            : ['5', '6', '7', '10'].includes(digit)
+                              ? 'border-[var(--accent-nmm)] bg-[var(--accent-nmm-soft)] text-[var(--accent-nmm)] hover:bg-[var(--accent-nmm)] hover:text-white'
+                              : 'border-[var(--border-subtle)] bg-white text-[var(--ink-primary)] hover:border-[var(--accent-sign)]'
+                        }`}
+                        title={
+                          isFull
+                            ? `數字 ${digit} 已達 3/3 個骨架上限，請先刪除舊骨架再新增`
+                            : `點擊為數字 ${digit} 新增第 ${skeletonCount + 1} / 3 個骨架`
+                        }
+                      >
+                        <Camera className="h-3 w-3" aria-hidden="true" />
+                        <span>拍 {digit}</span>
+                        {skeletonCount > 0 && (
+                          <span className="rounded bg-white/20 px-1 text-[10px]">
+                            {skeletonCount}/3
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* English A-Z One-Click Recalibration Strip — Curator ONLY */}
+            {recognitionMode === 'english' && (
+              <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-3">
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-[var(--ink-primary)]">
+                    點任一英文字母新增你的比法骨架（每個字母最多可存 3 個骨架）
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  {'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map((letter) => {
+                    const pSlot = slots.find((s) => s.term === letter);
+                    const lEntry = lexiconEntries.find(
+                      (e) => e.category === '英文（固定）' && e.term === letter
+                    );
+                    const count = Math.max(
+                      pSlot?.samples.length ?? 0,
+                      lEntry?.canonicalMotions?.length ?? 0
+                    );
+                    const isFull = count >= 3;
+                    return (
+                      <button
+                        key={letter}
+                        type="button"
+                        disabled={recordingSlotIndex !== null || isFull}
+                        onClick={() => void calibrateSpecificTerm(letter)}
+                        className={`inline-flex min-h-[32px] min-w-[38px] items-center justify-center gap-0.5 rounded-md border px-1.5 text-xs font-bold transition-colors disabled:opacity-50 ${
+                          count > 0
+                            ? 'border-[var(--accent-sign)] bg-[var(--accent-sign)] text-white'
+                            : 'border-[var(--border-subtle)] bg-white text-[var(--ink-primary)] hover:border-[var(--accent-sign)]'
+                        }`}
+                        title={
+                          isFull
+                            ? `英文 ${letter} 已達 3/3 骨架上限`
+                            : `點擊為英文 ${letter} 新增第 ${count + 1} / 3 個骨架`
+                        }
+                      >
+                        <span>{letter}</span>
+                        {count > 0 && <span className="text-[9px] opacity-85">{count}/3</span>}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* 3. Collapsible「提供的手語動作」Section: inside bottom scroll pane on mobile (Camera stays pinned while tapping「錄製新手語動作」!); Bottom-Left 7 cols on desktop */}
+        <section
+          className="order-4 lg:col-span-7 lg:col-start-1 lg:row-start-4"
+          aria-label="提供的手語動作與詞庫待補清單"
+        >
+          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
           <button
             type="button"
             aria-expanded={showContributeDrawer}
@@ -2437,15 +2387,11 @@ export function SignStudio({
         </div>
       </section>
 
-      {/* 2. Composed Sentence & Voice + Gloss Queue: order-2 IMMEDIATELY BELOW CAMERA on mobile (Bottom 60% scrollable when locked; Right 5 cols on desktop) */}
-      <section
-        className={
-          mobileSplitLocked
-            ? 'flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 py-3 lg:col-span-5 lg:col-start-8 lg:row-span-2 lg:overflow-visible lg:p-0'
-            : 'order-2 flex flex-col gap-3 lg:col-span-5 lg:col-start-8 lg:row-span-2 lg:gap-4'
-        }
-        aria-label="即時句子與語音播報"
-      >
+        {/* 2. Composed Sentence & Voice + Gloss Queue: order-2 TOP OF BOTTOM PANE on mobile (directly under pinned Camera!); Right 5 cols on desktop */}
+        <section
+          className="order-2 flex flex-col gap-3 lg:col-span-5 lg:col-start-8 lg:row-span-4 lg:gap-4"
+          aria-label="即時句子與語音播報"
+        >
         {/* Primary Speak & Big Sentence Card (IMMEDIATELY under Camera on mobile — fits in 1 screen with ZERO scroll!) */}
         <div className="rounded-2xl border-2 border-[var(--accent-sign)]/35 bg-[var(--bg-surface)] p-3.5 sm:p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2762,7 +2708,8 @@ export function SignStudio({
             ))}
           </div>
         </div>
-      </section>
+        </section>
+      </div>
 
       {/* Native <dialog>: Edit / Define Personal Sign (1..5 different terms per sign) */}
       <dialog ref={editDialogRef} aria-labelledby="edit-slot-title">

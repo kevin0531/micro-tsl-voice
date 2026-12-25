@@ -128,13 +128,19 @@ export function TslPlatformApp({
   }, [refreshAll]);
 
   return (
-    <div className="flex min-h-screen flex-col">
+    <div
+      className={
+        activeTab === 'studio'
+          ? 'flex h-[100dvh] flex-col overflow-hidden lg:h-auto lg:min-h-screen lg:overflow-visible'
+          : 'flex min-h-screen flex-col'
+      }
+    >
       <a href="#main-content" className="skip-link visually-hidden">
         跳至主要內容
       </a>
 
-      {/* Site Header (compact on mobile so Camera + Translation fit in 1 screen) */}
-      <header className="sticky top-0 z-30 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 backdrop-blur-sm">
+      {/* Site Header (compact on mobile so Camera + Translation share fixed split screen) */}
+      <header className="sticky top-0 z-30 shrink-0 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 backdrop-blur-sm">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-3 py-2 sm:gap-3 sm:px-6 sm:py-3">
           <div className="flex items-center gap-2.5 sm:gap-3">
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-sign)] text-white sm:h-10 sm:w-10">
@@ -233,8 +239,16 @@ export function TslPlatformApp({
         )}
       </div>
 
-      {/* Main Content */}
-      <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-7xl flex-1 px-3 py-2.5 sm:px-6 sm:py-4">
+      {/* Main Content (fixed split-screen container on mobile Studio; normal scroll on Lexicon/Admin & Desktop) */}
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className={
+          activeTab === 'studio'
+            ? 'mx-auto flex min-h-0 w-full max-w-7xl flex-1 flex-col overflow-hidden lg:block lg:overflow-visible lg:px-6 lg:py-4'
+            : 'mx-auto w-full max-w-7xl flex-1 px-3 py-2.5 sm:px-6 sm:py-4'
+        }
+      >
         {activeTab === 'studio' && (
           <SignStudio
             contributor={contributor}
@@ -279,8 +293,12 @@ export function TslPlatformApp({
         )}
       </main>
 
-      {/* Footer explaining TSL linguistics & zero-media privacy */}
-      <footer className="mt-8 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+      {/* Footer explaining TSL linguistics & zero-media privacy (hidden on mobile Studio so fixed split gets 100% height) */}
+      <footer
+        className={`mt-8 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] ${
+          activeTab === 'studio' ? 'hidden lg:block' : ''
+        }`}
+      >
         <div className="mx-auto flex max-w-7xl flex-col gap-2 px-4 py-5 text-xs text-[var(--ink-secondary)] sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <p>
             台灣手語是一套完整的自然語言，結合<strong>手形、位置、動作、臉部表情與身體姿態</strong>。

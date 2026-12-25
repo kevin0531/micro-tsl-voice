@@ -1529,14 +1529,14 @@ export function LexiconBoard({
           const activeIdx = Math.min(skeletonEditSlotIdx, Math.max(0, motions.length - 1));
           const activeSample = motions[activeIdx] ?? null;
           return (
-            <div className="p-5">
-              <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-3">
+            <div className="flex max-h-[90dvh] flex-col overflow-hidden p-3.5 sm:p-5">
+              <div className="flex shrink-0 items-center justify-between border-b border-[var(--border-subtle)] pb-2.5 sm:pb-3">
                 <div>
-                  <h2 id="direct-skeleton-title" className="text-lg font-bold text-[var(--ink-primary)]">
+                  <h2 id="direct-skeleton-title" className="text-base font-bold text-[var(--ink-primary)] sm:text-lg">
                     直接修改詞庫骨架：「{activeSkeletonEntry.term}」
                   </h2>
-                  <p className="text-xs text-[var(--ink-secondary)]">
-                    不用離開詞彙庫，直接拍攝覆蓋目前骨架或新增至多 3 組骨架（零影音檔儲存）。
+                  <p className="hidden text-xs text-[var(--ink-secondary)] sm:block">
+                    不用離開詞彙庫，直接拍攝覆蓋目前骨架或新增至多 3 組骨架（不存影音檔）。
                   </p>
                 </div>
                 <button
@@ -1549,10 +1549,11 @@ export function LexiconBoard({
                 </button>
               </div>
 
-              <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
-                {/* Left: Live Webcam Capture */}
-                <div className="overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[#101e1b]">
-                  <div className="relative aspect-[4/3] w-full">
+              {/* Mobile Fixed Split inside Modal: Top pinned Camera + Capture Bar ALWAYS on same screen! */}
+              <div className="mt-2.5 flex min-h-0 flex-1 flex-col gap-3 sm:mt-3 sm:grid sm:grid-cols-2 sm:gap-4">
+                {/* Left / Mobile Top Pinned: Live Webcam Capture */}
+                <div className="shrink-0 overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[#101e1b]">
+                  <div className="relative h-[26dvh] min-h-[155px] max-h-[220px] w-full sm:aspect-[4/3] sm:h-auto sm:max-h-none">
                     <video
                       ref={modalVideoRef}
                       playsInline
@@ -1591,9 +1592,51 @@ export function LexiconBoard({
                   </div>
                 </div>
 
-                {/* Right: Current 1..3 Skeletons Preview & Switcher */}
-                <div className="flex flex-col justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-paper)] p-3">
-                  <div>
+                {/* Right / Mobile Bottom Scrollable: Primary Capture Actions FIRST, then Current Skeleton Preview */}
+                <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto overscroll-contain">
+                  <p className="rounded-lg bg-[var(--bg-muted)] px-3 py-1.5 text-xs font-medium text-[var(--ink-primary)]">
+                    {modalStatusText}
+                  </p>
+
+                  {/* Primary Capture Buttons right below camera on mobile so you see camera + tap capture together! */}
+                  <div className="flex flex-wrap items-center gap-2">
+                    {motions.length > 0 && (
+                      <button
+                        type="button"
+                        disabled={modalCapturing || modalCountdown > 0 || modalCameraLoading}
+                        onClick={() => void captureAndSaveDirectSkeleton('replace')}
+                        className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[var(--accent-sign)] px-3 text-xs font-bold text-white hover:bg-[var(--accent-sign-hover)] disabled:opacity-50"
+                      >
+                        <Camera className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        重拍覆蓋 #{activeIdx + 1}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={
+                        motions.length >= 3 ||
+                        modalCapturing ||
+                        modalCountdown > 0 ||
+                        modalCameraLoading
+                      }
+                      onClick={() => void captureAndSaveDirectSkeleton('append')}
+                      className={`inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-bold disabled:opacity-45 ${
+                        motions.length === 0
+                          ? 'bg-[var(--accent-sign)] text-white hover:bg-[var(--accent-sign-hover)]'
+                          : 'border border-[var(--accent-sign)] bg-[var(--accent-sign-soft)] text-[var(--accent-sign)] hover:bg-[var(--accent-sign)] hover:text-white'
+                      }`}
+                    >
+                      <Camera className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      {motions.length >= 3
+                        ? '已達 3 組上限'
+                        : motions.length === 0
+                          ? `拍攝「${activeSkeletonEntry.term}」`
+                          : `新增第 ${motions.length + 1} 組`}
+                    </button>
+                  </div>
+
+                  {/* Current 1..3 Skeletons Preview & Switcher */}
+                  <div className="flex flex-col justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-paper)] p-2.5">
                     <div className="flex items-center justify-between text-xs">
                       <span className="font-bold text-[var(--ink-primary)]">
                         目前骨架（{motions.length} / 3）
@@ -1616,69 +1659,32 @@ export function LexiconBoard({
                       </div>
                     </div>
 
-                    <div className="mt-2.5 flex justify-center">
+                    <div className="mt-2 flex justify-center">
                       <SkeletonPreview
                         motion={activeSample}
-                        width={220}
-                        height={156}
+                        width={200}
+                        height={136}
                         label={`${activeSkeletonEntry.term} 骨架 #${activeIdx + 1} 預覽`}
                       />
                     </div>
-                  </div>
 
-                  {activeSample && (
-                    <button
-                      type="button"
-                      disabled={modalCapturing || modalCountdown > 0}
-                      onClick={() => void removeEntrySkeleton(activeSkeletonEntry, activeIdx)}
-                      className="mt-2 inline-flex min-h-[34px] w-full items-center justify-center gap-1 rounded-lg border border-[var(--accent-reject)]/40 bg-white text-xs font-semibold text-[var(--accent-reject)] hover:bg-[var(--accent-reject-soft)]"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      刪除此組骨架 #{activeIdx + 1}
-                    </button>
-                  )}
+                    {activeSample && (
+                      <button
+                        type="button"
+                        disabled={modalCapturing || modalCountdown > 0}
+                        onClick={() => void removeEntrySkeleton(activeSkeletonEntry, activeIdx)}
+                        className="mt-2 inline-flex min-h-[34px] w-full items-center justify-center gap-1 rounded-lg border border-[var(--accent-reject)]/40 bg-white text-xs font-semibold text-[var(--accent-reject)] hover:bg-[var(--accent-reject-soft)]"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        刪除此組骨架 #{activeIdx + 1}
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
 
-              <p className="mt-3 rounded-lg bg-[var(--bg-muted)] px-3 py-2 text-xs font-medium text-[var(--ink-primary)]">
-                {modalStatusText}
-              </p>
-
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-3">
+              <div className="mt-3 flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2.5">
                 <div className="flex flex-wrap items-center gap-2">
-                  {motions.length > 0 && (
-                    <button
-                      type="button"
-                      disabled={modalCapturing || modalCountdown > 0 || modalCameraLoading}
-                      onClick={() => void captureAndSaveDirectSkeleton('replace')}
-                      className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[var(--accent-sign)] px-4 text-xs font-bold text-white hover:bg-[var(--accent-sign-hover)] disabled:opacity-50"
-                    >
-                      <Camera className="h-4 w-4" aria-hidden="true" />
-                      重拍覆蓋骨架 #{activeIdx + 1}
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    disabled={
-                      motions.length >= 3 ||
-                      modalCapturing ||
-                      modalCountdown > 0 ||
-                      modalCameraLoading
-                    }
-                    onClick={() => void captureAndSaveDirectSkeleton('append')}
-                    className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-xl px-4 text-xs font-bold disabled:opacity-45 ${
-                      motions.length === 0
-                        ? 'bg-[var(--accent-sign)] text-white hover:bg-[var(--accent-sign-hover)]'
-                        : 'border border-[var(--accent-sign)] bg-[var(--accent-sign-soft)] text-[var(--accent-sign)] hover:bg-[var(--accent-sign)] hover:text-white'
-                    }`}
-                  >
-                    <Camera className="h-4 w-4" aria-hidden="true" />
-                    {motions.length >= 3
-                      ? '已達 3 組上限'
-                      : motions.length === 0
-                        ? `拍攝「${activeSkeletonEntry.term}」骨架`
-                        : `新增第 ${motions.length + 1} 組骨架`}
-                  </button>
                   {nextMissingInSameCategory && (
                     <button
                       type="button"
@@ -1690,14 +1696,11 @@ export function LexiconBoard({
                           `已切換至「${nextMissingInSameCategory.term}」，請直接按拍攝！`
                         );
                       }}
-                      className="inline-flex min-h-[42px] items-center gap-1 rounded-xl border border-[var(--border-strong)] bg-white px-3 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-muted)]"
+                      className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-[var(--border-strong)] bg-white px-3 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-muted)]"
                     >
                       跳下一個待拍（{nextMissingInSameCategory.term}）
                     </button>
                   )}
-                </div>
-
-                <div className="flex items-center gap-3">
                   <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-[var(--ink-secondary)]">
                     <input
                       type="checkbox"
@@ -1705,16 +1708,17 @@ export function LexiconBoard({
                       onChange={(e) => setAutoAdvanceMissing(e.target.checked)}
                       className="h-4 w-4 accent-[var(--accent-sign)]"
                     />
-                    拍完自動跳下一個待拍
+                    拍完自動跳下一個
                   </label>
-                  <button
-                    type="button"
-                    onClick={closeDirectSkeletonEditor}
-                    className="min-h-[42px] rounded-xl border border-[var(--border-subtle)] px-4 text-xs font-semibold"
-                  >
-                    完成關閉
-                  </button>
                 </div>
+
+                <button
+                  type="button"
+                  onClick={closeDirectSkeletonEditor}
+                  className="min-h-[38px] rounded-xl border border-[var(--border-subtle)] px-4 text-xs font-semibold"
+                >
+                  完成關閉
+                </button>
               </div>
             </div>
           );

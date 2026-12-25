@@ -78,6 +78,8 @@ dialog[open] {
   background: var(--bg-surface);
   color: var(--ink-primary);
   max-width: min(94vw, 640px);
+  max-height: 92dvh;
+  overflow-y: auto;
   width: 100%;
   box-shadow: 0 24px 60px rgba(20, 38, 34, 0.22);
 }

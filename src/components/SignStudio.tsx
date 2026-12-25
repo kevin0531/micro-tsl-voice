@@ -11,6 +11,7 @@ import {
   FlipHorizontal2,
   Hand,
   Loader2,
+  PanelTop,
   Plus,
   RefreshCw,
   Send,
@@ -201,6 +202,7 @@ export function SignStudio({
   const [autoNextMissing, setAutoNextMissing] = useState(true);
   const [batchMissingRunning, setBatchMissingRunning] = useState(false);
   const [showContributeDrawer, setShowContributeDrawer] = useState(false);
+  const [mobileSplitLocked, setMobileSplitLocked] = useState(false);
   const [enableTripleClear, setEnableTripleClear] = useState(true);
   const [tripleClearProgress, setTripleClearProgress] = useState<{ term: string; count: number } | null>(null);
   const enableTripleClearRef = useRef(enableTripleClear);
@@ -314,6 +316,21 @@ export function SignStudio({
   useEffect(() => {
     if (slots.length > 0) setShowContributeDrawer(true);
   }, [slots.length]);
+
+  // Prevent background body scrolling while mobile 40/60 split-screen lock is active
+  useEffect(() => {
+    if (!mobileSplitLocked) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileSplitLocked(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [mobileSplitLocked]);
 
   const handleCompose = useCallback(
     async (overrideQueue?: GlossToken[]) => {
@@ -1548,13 +1565,32 @@ export function SignStudio({
   };
 
   return (
-    <div className="mx-auto flex max-w-2xl flex-col gap-4 lg:max-w-none lg:grid lg:grid-cols-12 lg:gap-6">
-      {/* Primary Mobile-First Communication Column: Camera Viewport (top on mobile, left 7 cols on desktop) */}
-      <section className="flex flex-col gap-4 lg:col-span-7" aria-label="即時手語鏡頭溝通區">
+    <div
+      className={
+        mobileSplitLocked
+          ? 'fixed inset-0 z-40 flex h-[100dvh] flex-col bg-[var(--bg-paper)] lg:static lg:z-auto lg:mx-auto lg:grid lg:h-auto lg:max-w-none lg:grid-cols-12 lg:items-start lg:gap-6 lg:bg-transparent'
+          : 'mx-auto flex max-w-2xl flex-col gap-3 lg:max-w-none lg:grid lg:grid-cols-12 lg:items-start lg:gap-6'
+      }
+    >
+      {/* 1. Primary Camera Viewport (Top ~36-40% on mobile; Top-Left 7 cols on desktop) */}
+      <section
+        className={
+          mobileSplitLocked
+            ? 'flex shrink-0 flex-col lg:col-span-7 lg:row-start-1'
+            : 'order-1 flex flex-col lg:col-span-7 lg:row-start-1'
+        }
+        aria-label="即時手語鏡頭溝通區"
+      >
         {/* Streamlined Mobile-First Camera Card */}
-        <div className="overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+        <div
+          className={
+            mobileSplitLocked
+              ? 'flex flex-col overflow-hidden border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-sm lg:rounded-2xl lg:border lg:shadow-none'
+              : 'overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]'
+          }
+        >
           {/* Compact top control bar */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-3 py-2.5 sm:px-4">
+          <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-[var(--border-subtle)] px-2.5 py-2 sm:gap-2 sm:px-4 sm:py-2.5">
             <div
               className="inline-flex rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-paper)] p-0.5"
               role="group"
@@ -1572,7 +1608,7 @@ export function SignStudio({
                   type="button"
                   aria-pressed={recognitionMode === m.id}
                   onClick={() => setRecognitionMode(m.id)}
-                  className={`min-h-[36px] rounded-lg px-3 text-xs font-bold transition-colors ${
+                  className={`min-h-[34px] rounded-lg px-2.5 text-xs font-bold transition-colors sm:min-h-[36px] sm:px-3 ${
                     recognitionMode === m.id
                       ? 'bg-[var(--ink-primary)] text-white'
                       : 'text-[var(--ink-secondary)] hover:bg-white'
@@ -1584,6 +1620,21 @@ export function SignStudio({
             </div>
 
             <div className="flex items-center gap-1.5">
+              {/* Mobile-only 1-tap 40/60 split-screen lock toggle */}
+              <button
+                type="button"
+                aria-pressed={mobileSplitLocked}
+                onClick={() => setMobileSplitLocked((v) => !v)}
+                className={`inline-flex min-h-[36px] items-center gap-1 rounded-lg border px-2.5 text-xs font-bold transition-colors lg:hidden ${
+                  mobileSplitLocked
+                    ? 'border-[var(--ink-primary)] bg-[var(--ink-primary)] text-white'
+                    : 'border-[var(--border-strong)] bg-white text-[var(--ink-primary)] hover:bg-[var(--bg-muted)]'
+                }`}
+                title="在手機上鎖定上方 40% 鏡頭、下方 60% 翻譯文字與操作按鈕"
+              >
+                <PanelTop className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{mobileSplitLocked ? '解除鎖定' : '鎖定分屏'}</span>
+              </button>
               {cameraActive && (
                 <>
                   <button
@@ -1594,7 +1645,7 @@ export function SignStudio({
                       setMirrored(next === 'user');
                       void startCamera(next);
                     }}
-                    className="inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-lg border border-[var(--border-subtle)] text-[var(--ink-primary)] hover:bg-[var(--bg-muted)]"
+                    className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg border border-[var(--border-subtle)] text-[var(--ink-primary)] hover:bg-[var(--bg-muted)] sm:min-h-[38px] sm:min-w-[38px]"
                     aria-label="切換前後鏡頭"
                     title="切換前後鏡頭"
                   >
@@ -1606,7 +1657,7 @@ export function SignStudio({
                     aria-pressed={mirrored}
                     aria-label="鏡像翻轉"
                     title="鏡像翻轉"
-                    className="inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-lg border border-[var(--border-subtle)] text-[var(--ink-primary)] hover:bg-[var(--bg-muted)]"
+                    className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg border border-[var(--border-subtle)] text-[var(--ink-primary)] hover:bg-[var(--bg-muted)] sm:min-h-[38px] sm:min-w-[38px]"
                   >
                     <FlipHorizontal2 className="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -1616,7 +1667,7 @@ export function SignStudio({
                 type="button"
                 disabled={cameraLoading}
                 onClick={() => (cameraActive ? stopCamera() : void startCamera())}
-                className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-bold transition-colors sm:text-sm ${
+                className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-3 text-xs font-bold transition-colors sm:min-h-[40px] sm:px-3.5 sm:text-sm ${
                   cameraActive
                     ? 'bg-[var(--accent-reject)] text-white hover:opacity-90'
                     : 'bg-[var(--accent-sign)] text-white hover:bg-[var(--accent-sign-hover)]'
@@ -1629,13 +1680,19 @@ export function SignStudio({
                 ) : (
                   <Camera className="h-4 w-4" aria-hidden="true" />
                 )}
-                {cameraLoading ? '載入中…' : cameraActive ? '關閉鏡頭' : '開啟鏡頭翻譯'}
+                {cameraLoading ? '載入中…' : cameraActive ? '關閉鏡頭' : '開啟鏡頭'}
               </button>
             </div>
           </div>
 
-          {/* Video + Skeleton Canvas Container */}
-          <div className="relative aspect-[4/3] w-full bg-[#101e1b]">
+          {/* Video + Skeleton Canvas Container (compact ~34-36dvh on phones so Translation card sits right below in 1 screen!) */}
+          <div
+            className={
+              mobileSplitLocked
+                ? 'relative h-[30dvh] min-h-[175px] w-full bg-[#101e1b] lg:aspect-[4/3] lg:h-auto'
+                : 'relative h-[33dvh] min-h-[196px] max-h-[280px] w-full bg-[#101e1b] sm:aspect-[4/3] sm:h-auto sm:max-h-none'
+            }
+          >
             <video
               ref={videoRef}
               playsInline
@@ -1678,21 +1735,21 @@ export function SignStudio({
 
             {/* Clean idle prompt when camera is off */}
             {!cameraActive && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 text-center text-white">
-                <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--accent-sign)]/25 text-[#88e2d3]">
-                  <Hand className="h-7 w-7" aria-hidden="true" />
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 px-4 text-center text-white sm:gap-3 sm:px-6">
+                <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[var(--accent-sign)]/25 text-[#88e2d3] sm:h-14 sm:w-14">
+                  <Hand className="h-5 w-5 sm:h-7 sm:w-7" aria-hidden="true" />
                 </div>
-                <p className="max-w-sm text-base font-bold">
+                <p className="max-w-sm text-sm font-bold sm:text-base">
                   開啟鏡頭，即時把台灣手語轉成文字與語音
                 </p>
-                <p className="max-w-sm text-xs text-white/70">
+                <p className="hidden max-w-sm text-xs text-white/70 sm:block">
                   手機、平板、電腦皆適用；只分析骨架與臉部語氣，不存影音檔。
                 </p>
                 <button
                   type="button"
                   disabled={cameraLoading}
                   onClick={() => void startCamera()}
-                  className="mt-1 inline-flex min-h-[46px] items-center gap-2 rounded-xl bg-[var(--accent-sign)] px-6 text-sm font-bold text-white hover:bg-[var(--accent-sign-hover)]"
+                  className="mt-1 inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-[var(--accent-sign)] px-5 text-xs font-bold text-white hover:bg-[var(--accent-sign-hover)] sm:min-h-[46px] sm:px-6 sm:text-sm"
                 >
                   <Camera className="h-4 w-4" aria-hidden="true" />
                   開始比手語轉文字
@@ -1739,10 +1796,24 @@ export function SignStudio({
                       : '微笑・友善'}
               </div>
             )}
+
+            {/* Live Detected Gloss Strip inside Camera bottom so eyes stay on frame */}
+            {cameraActive && glossQueue.length > 0 && (
+              <div className="pointer-events-none absolute inset-x-2.5 bottom-2 flex flex-wrap items-center gap-1">
+                {glossQueue.slice(-4).map((g) => (
+                  <span
+                    key={g.id}
+                    className="rounded-md bg-black/75 px-2 py-0.5 text-xs font-bold text-[#9cf2e3] shadow"
+                  >
+                    {g.term}
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Slim Live Caption Bar */}
-          <div className="flex items-center justify-between gap-2 bg-[var(--ink-primary)] px-3.5 py-2.5 text-white">
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 bg-[var(--ink-primary)] px-3 py-2 text-white sm:flex-nowrap sm:px-3.5 sm:py-2.5">
             <p className="truncate text-xs font-medium sm:text-sm">{liveCaptionHint}</p>
             <div className="flex shrink-0 items-center gap-2.5 text-[11px]">
               <label className="inline-flex cursor-pointer items-center gap-1">
@@ -1938,8 +2009,17 @@ export function SignStudio({
             </div>
           )}
         </div>
+      </section>
 
-        {/* Collapsible「提供的手語動作（新詞彙上架・一般用戶保留 7 天待管理員審查）」Section */}
+      {/* 3. Collapsible「提供的手語動作」Section: order-3 AT BOTTOM on mobile (never blocks Translation!), Bottom-Left 7 cols on desktop */}
+      <section
+        className={
+          mobileSplitLocked
+            ? 'hidden lg:col-span-7 lg:col-start-1 lg:row-start-2 lg:block'
+            : 'order-3 lg:col-span-7 lg:col-start-1 lg:row-start-2'
+        }
+        aria-label="提供的手語動作與詞庫待補清單"
+      >
         <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
           <button
             type="button"
@@ -2357,10 +2437,17 @@ export function SignStudio({
         </div>
       </section>
 
-      {/* Right 5 cols (directly under Camera on mobile): Composed Sentence & Speak FIRST, then Compact Gloss Queue */}
-      <section className="flex flex-col gap-4 lg:col-span-5" aria-label="即時句子與語音播報">
-        {/* Primary Speak & Big Sentence Card (Mobile-first hero action!) */}
-        <div className="rounded-2xl border-2 border-[var(--accent-sign)]/35 bg-[var(--bg-surface)] p-4">
+      {/* 2. Composed Sentence & Voice + Gloss Queue: order-2 IMMEDIATELY BELOW CAMERA on mobile (Bottom 60% scrollable when locked; Right 5 cols on desktop) */}
+      <section
+        className={
+          mobileSplitLocked
+            ? 'flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 py-3 lg:col-span-5 lg:col-start-8 lg:row-span-2 lg:overflow-visible lg:p-0'
+            : 'order-2 flex flex-col gap-3 lg:col-span-5 lg:col-start-8 lg:row-span-2 lg:gap-4'
+        }
+        aria-label="即時句子與語音播報"
+      >
+        {/* Primary Speak & Big Sentence Card (IMMEDIATELY under Camera on mobile — fits in 1 screen with ZERO scroll!) */}
+        <div className="rounded-2xl border-2 border-[var(--accent-sign)]/35 bg-[var(--bg-surface)] p-3.5 sm:p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <h2 className="text-sm font-bold text-[var(--accent-sign)]">翻譯句子與發聲</h2>

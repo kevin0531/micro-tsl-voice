@@ -133,23 +133,23 @@ export function TslPlatformApp({
         跳至主要內容
       </a>
 
-      {/* Site Header */}
+      {/* Site Header (compact on mobile so Camera + Translation fit in 1 screen) */}
       <header className="sticky top-0 z-30 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--accent-sign)] text-white">
-              <Hand className="h-5 w-5" aria-hidden="true" />
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-3 py-2 sm:gap-3 sm:px-6 sm:py-3">
+          <div className="flex items-center gap-2.5 sm:gap-3">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-sign)] text-white sm:h-10 sm:w-10">
+              <Hand className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" />
             </div>
             <div>
-              <h1 className="flex flex-wrap items-center gap-2 text-base font-bold tracking-tight text-[var(--ink-primary)] sm:text-lg">
+              <h1 className="flex flex-wrap items-center gap-1.5 text-sm font-bold tracking-tight text-[var(--ink-primary)] sm:gap-2 sm:text-lg">
                 <span>微台灣手語｜手語轉文字、即時語音發聲</span>
                 {contributor?.role === 'curator' && (
-                  <span className="rounded-full bg-[var(--accent-nmm-soft)] px-2 py-0.5 text-[11px] font-bold text-[var(--accent-nmm)]">
+                  <span className="rounded-full bg-[var(--accent-nmm-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--accent-nmm)] sm:text-[11px]">
                     詞庫管理員
                   </span>
                 )}
               </h1>
-              <p className="text-[11px] text-[var(--ink-secondary)]">
+              <p className="hidden text-[11px] text-[var(--ink-secondary)] sm:block">
                 台灣手語・英文・數字跨裝置即時溝通｜不存影音檔・純骨架參數
               </p>
             </div>
@@ -234,7 +234,7 @@ export function TslPlatformApp({
       </div>
 
       {/* Main Content */}
-      <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-7xl flex-1 px-4 py-4 sm:px-6">
+      <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-7xl flex-1 px-3 py-2.5 sm:px-6 sm:py-4">
         {activeTab === 'studio' && (
           <SignStudio
             contributor={contributor}

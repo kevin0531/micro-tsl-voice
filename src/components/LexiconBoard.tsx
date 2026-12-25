@@ -613,27 +613,34 @@ export function LexiconBoard({
     }
   };
 
-  const toggleSpecialAction = async (entry: LexiconEntry, enabled: boolean) => {
+  const setEntrySpecialAction = async (
+    entry: LexiconEntry,
+    nextAction: 'clear_screen_3x' | 'backspace_last' | null
+  ) => {
+    const labelMap = {
+      clear_screen_3x: '比一次即清除翻譯句子與發聲畫面',
+      backspace_last: '比一次即退回一個字／字詞',
+    } as const;
     const res = await fetch(`/api/lexicon/${entry.id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        specialAction: enabled ? 'clear_screen_3x' : null,
-        changeNote: enabled
-          ? '啟用特殊功能：即時翻譯台重複比 3 次清除翻譯句子與發聲畫面'
-          : '取消特殊功能：連比 3 次清除畫面',
+        specialAction: nextAction,
+        changeNote: nextAction
+          ? `啟用特殊觸發：${labelMap[nextAction]}`
+          : '取消特殊觸發設定',
       }),
     });
     const data = (await res.json()) as { entries?: LexiconEntry[]; error?: string };
     if (!res.ok) {
-      onAlert(data.error ?? '更新特殊功能設定失敗。');
+      onAlert(data.error ?? '更新特殊觸發設定失敗。');
       return;
     }
     if (data.entries) onEntriesUpdated(data.entries);
     onAnnounce(
-      enabled
-        ? `已為「${entry.term}」啟用特殊功能：即時翻譯台重複比 3 次清除畫面。`
-        : `已取消「${entry.term}」的 3 次清除畫面特殊功能。`
+      nextAction
+        ? `已為「${entry.term}」啟用特殊觸發：${labelMap[nextAction]}。`
+        : `已取消「${entry.term}」的特殊觸發功能。`
     );
   };
 
@@ -860,7 +867,12 @@ export function LexiconBoard({
                       </span>
                       {entry.specialAction === 'clear_screen_3x' && (
                         <span className="rounded-full bg-[var(--accent-nmm)] px-2 py-0.5 font-bold text-white">
-                          特殊功能：連比 3 次清畫面
+                          特殊觸發：清除翻譯畫面
+                        </span>
+                      )}
+                      {entry.specialAction === 'backspace_last' && (
+                        <span className="rounded-full bg-[var(--accent-nmm)] px-2 py-0.5 font-bold text-white">
+                          特殊觸發：退回一個字／字詞
                         </span>
                       )}
                     </div>
@@ -1083,28 +1095,54 @@ export function LexiconBoard({
                 </div>
               </div>
 
-              {/* Special Action Checkbox (e.g. 「清除」: repeat 3x in Live Studio to clear sentence & speech screen) */}
+              {/* Special Trigger Checkboxes (「清除」3x clear screen & 「退回」backspace 1 word/char) */}
               {entry.category !== '數字（固定）' &&
                 entry.category !== '英文（固定）' &&
-                (isCurator || entry.term === '清除' || entry.specialAction === 'clear_screen_3x') && (
-                  <label
-                    className={`mt-3 flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-xs transition-colors ${
-                      entry.specialAction === 'clear_screen_3x'
+                (isCurator ||
+                  entry.term === '清除' ||
+                  entry.term === '退回' ||
+                  entry.specialAction !== null) && (
+                  <div
+                    className={`mt-3 flex flex-col gap-1.5 rounded-xl border px-3 py-2 text-xs transition-colors ${
+                      entry.specialAction
                         ? 'border-[var(--accent-nmm)] bg-[var(--accent-nmm-soft)] text-[var(--ink-primary)]'
-                        : 'border-[var(--border-subtle)] bg-[var(--bg-paper)] text-[var(--ink-secondary)] hover:border-[var(--accent-sign)]'
+                        : 'border-[var(--border-subtle)] bg-[var(--bg-paper)] text-[var(--ink-secondary)]'
                     }`}
                   >
-                    <input
-                      type="checkbox"
-                      checked={entry.specialAction === 'clear_screen_3x'}
-                      onChange={(e) => void toggleSpecialAction(entry, e.target.checked)}
-                      className="h-4 w-4 shrink-0 accent-[var(--accent-nmm)]"
-                    />
-                    <span>
-                      <strong className="text-[var(--ink-primary)]">特殊功能：</strong>
-                      即時翻譯台重複比 3 次完後，執行「翻譯句子與發聲」清除畫面
+                    <span className="font-bold text-[var(--ink-primary)]">
+                      特殊觸發（即時翻譯台）：
                     </span>
-                  </label>
+                    <div className="flex flex-wrap gap-x-4 gap-y-1.5">
+                      <label className="inline-flex cursor-pointer items-center gap-1.5">
+                        <input
+                          type="checkbox"
+                          checked={entry.specialAction === 'clear_screen_3x'}
+                          onChange={(e) =>
+                            void setEntrySpecialAction(
+                              entry,
+                              e.target.checked ? 'clear_screen_3x' : null
+                            )
+                          }
+                          className="h-4 w-4 shrink-0 accent-[var(--accent-nmm)]"
+                        />
+                        <span>清除「翻譯句子與發聲」畫面</span>
+                      </label>
+                      <label className="inline-flex cursor-pointer items-center gap-1.5">
+                        <input
+                          type="checkbox"
+                          checked={entry.specialAction === 'backspace_last'}
+                          onChange={(e) =>
+                            void setEntrySpecialAction(
+                              entry,
+                              e.target.checked ? 'backspace_last' : null
+                            )
+                          }
+                          className="h-4 w-4 shrink-0 accent-[var(--accent-nmm)]"
+                        />
+                        <span>退回一個字／字詞</span>
+                      </label>
+                    </div>
+                  </div>
                 )}
 
               {/* Curator Review Bar for pending 7-day submissions or disputed entries */}
@@ -1145,7 +1183,7 @@ export function LexiconBoard({
                         className="inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-[var(--accent-sign)] px-3 text-xs font-bold text-white hover:bg-[var(--accent-sign-hover)]"
                       >
                         <Camera className="h-3.5 w-3.5" aria-hidden="true" />
-                        直接修改骨架（{entry.canonicalMotions?.length ?? 0}/3）
+                        修改骨架（{entry.canonicalMotions?.length ?? 0}/3）
                       </button>
                       <button
                         type="button"
@@ -1533,7 +1571,7 @@ export function LexiconBoard({
               <div className="flex shrink-0 items-center justify-between border-b border-[var(--border-subtle)] pb-2.5 sm:pb-3">
                 <div>
                   <h2 id="direct-skeleton-title" className="text-base font-bold text-[var(--ink-primary)] sm:text-lg">
-                    直接修改詞庫骨架：「{activeSkeletonEntry.term}」
+                    修改詞庫骨架：「{activeSkeletonEntry.term}」
                   </h2>
                   <p className="hidden text-xs text-[var(--ink-secondary)] sm:block">
                     不用離開詞彙庫，直接拍攝覆蓋目前骨架或新增至多 3 組骨架（不存影音檔）。

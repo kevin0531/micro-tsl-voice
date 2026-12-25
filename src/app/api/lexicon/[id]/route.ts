@@ -31,7 +31,7 @@ const patchLexiconSchema = z.object({
   replaceMotion: motionSampleSchema.optional(),
   removeMotionIndex: z.number().int().min(0).max(2).optional(),
   canonicalMotions: z.array(motionSampleSchema).max(ANTI_VANDALISM_POLICY.maxSkeletonsPerSign).optional(),
-  specialAction: z.enum(['clear_screen_3x']).nullable().optional(),
+  specialAction: z.enum(['clear_screen_3x', 'backspace_last']).nullable().optional(),
   changeNote: z.string().max(120).default('即時更新手語定義'),
 });
 

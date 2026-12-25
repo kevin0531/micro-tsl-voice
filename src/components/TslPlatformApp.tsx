@@ -139,18 +139,19 @@ export function TslPlatformApp({
         跳至主要內容
       </a>
 
-      {/* Site Header (compact on mobile so Camera + Translation share fixed split screen) */}
+      {/* Site Header: ultra-slim single row (~46px) on mobile so both split halves get max height; full header on sm+/desktop */}
       <header className="sticky top-0 z-30 shrink-0 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-3 py-2 sm:gap-3 sm:px-6 sm:py-3">
-          <div className="flex items-center gap-2.5 sm:gap-3">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-2.5 py-1.5 sm:flex-wrap sm:gap-3 sm:px-6 sm:py-3">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-sign)] text-white sm:h-10 sm:w-10">
               <Hand className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" />
             </div>
-            <div>
-              <h1 className="flex flex-wrap items-center gap-1.5 text-sm font-bold tracking-tight text-[var(--ink-primary)] sm:gap-2 sm:text-lg">
-                <span>微台灣手語｜手語轉文字、即時語音發聲</span>
+            <div className="min-w-0">
+              <h1 className="flex items-center gap-1.5 text-sm font-bold tracking-tight text-[var(--ink-primary)] sm:flex-wrap sm:gap-2 sm:text-lg">
+                <span className="truncate sm:hidden">微台灣手語</span>
+                <span className="hidden sm:inline">微台灣手語｜手語轉文字、即時語音發聲</span>
                 {contributor?.role === 'curator' && (
-                  <span className="rounded-full bg-[var(--accent-nmm-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--accent-nmm)] sm:text-[11px]">
+                  <span className="hidden rounded-full bg-[var(--accent-nmm-soft)] px-2 py-0.5 text-[11px] font-bold text-[var(--accent-nmm)] sm:inline">
                     詞庫管理員
                   </span>
                 )}
@@ -161,11 +162,11 @@ export function TslPlatformApp({
             </div>
           </div>
 
-          <nav aria-label="主要功能導覽" className="flex w-full items-center justify-between gap-1 rounded-xl bg-[var(--bg-muted)] p-1 sm:w-auto">
+          <nav aria-label="主要功能導覽" className="flex shrink-0 items-center gap-1 rounded-xl bg-[var(--bg-muted)] p-0.5 sm:p-1">
             {(
               [
-                { id: 'studio' as const, label: '即時翻譯台', icon: Hand },
-                { id: 'lexicon' as const, label: '台灣手語詞庫', icon: BookOpen },
+                { id: 'studio' as const, label: '即時翻譯台', shortLabel: '翻譯', icon: Hand },
+                { id: 'lexicon' as const, label: '台灣手語詞庫', shortLabel: '詞庫', icon: BookOpen },
                 ...(isCurator
                   ? [
                       {
@@ -174,6 +175,7 @@ export function TslPlatformApp({
                           pendingReviewCount > 0
                             ? `管理員後台 (${pendingReviewCount})`
                             : '管理員後台',
+                        shortLabel: pendingReviewCount > 0 ? `管理(${pendingReviewCount})` : '管理',
                         icon: ShieldCheck,
                       },
                     ]
@@ -188,14 +190,15 @@ export function TslPlatformApp({
                   type="button"
                   aria-current={active ? 'page' : undefined}
                   onClick={() => setActiveTab(tab.id)}
-                  className={`inline-flex min-h-[40px] flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-lg px-2.5 text-xs font-bold transition-colors sm:flex-none sm:gap-1.5 sm:px-3.5 sm:text-sm ${
+                  className={`inline-flex min-h-[34px] items-center justify-center gap-1 whitespace-nowrap rounded-lg px-2.5 text-xs font-bold transition-colors sm:min-h-[40px] sm:gap-1.5 sm:px-3.5 sm:text-sm ${
                     active
                       ? 'bg-[var(--bg-surface)] text-[var(--accent-sign)] shadow-xs'
                       : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
                   }`}
                 >
                   <Icon className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" aria-hidden="true" />
-                  {tab.label}
+                  <span className="sm:hidden">{tab.shortLabel}</span>
+                  <span className="hidden sm:inline">{tab.label}</span>
                 </button>
               );
             })}
@@ -203,10 +206,18 @@ export function TslPlatformApp({
         </div>
       </header>
 
-      {/* Fixed Floating Toast & Alert Regions (always visible regardless of scroll position) */}
+      {/* Live status announcer (no visual duplicate toast on Studio since Camera has its own auxiliary subtitle!) */}
       <div className="pointer-events-none fixed bottom-4 right-4 left-4 z-50 flex flex-col items-end gap-2 sm:left-auto sm:w-full sm:max-w-md">
-        <div aria-live="polite" aria-atomic="true" className={politeNotice ? 'pointer-events-auto w-full' : 'visually-hidden'}>
-          {politeNotice && (
+        <div
+          aria-live="polite"
+          aria-atomic="true"
+          className={
+            politeNotice && activeTab !== 'studio'
+              ? 'pointer-events-auto w-full'
+              : 'visually-hidden'
+          }
+        >
+          {politeNotice && activeTab !== 'studio' ? (
             <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--accent-sign)] bg-[#142622] px-4 py-3 text-xs font-semibold text-white shadow-xl">
               <span>{politeNotice}</span>
               <button
@@ -218,6 +229,8 @@ export function TslPlatformApp({
                 <X className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
             </div>
+          ) : (
+            politeNotice
           )}
         </div>
 

@@ -179,11 +179,13 @@ export function SignStudio({
   const skeletonInspectDialogRef = useRef<HTMLDialogElement | null>(null);
 
   const [selectedSlotSkeleton, setSelectedSlotSkeleton] = useState<Record<number, number>>({});
+  const [curatorEditEntryId, setCuratorEditEntryId] = useState<string>('');
   const [inspectingSkeleton, setInspectingSkeleton] = useState<{
     title: string;
     samples: MotionSample[];
     activeIdx: number;
     slotIndex?: number;
+    lexiconEntryId?: number;
   } | null>(null);
 
   const [editingSlotIndex, setEditingSlotIndex] = useState<number>(1);
@@ -201,17 +203,9 @@ export function SignStudio({
   const [autoNextMissing, setAutoNextMissing] = useState(true);
   const [batchMissingRunning, setBatchMissingRunning] = useState(false);
   const [showContributeDrawer, setShowContributeDrawer] = useState(false);
-  const [enableTripleClear, setEnableTripleClear] = useState(true);
-  const [tripleClearProgress, setTripleClearProgress] = useState<{ term: string; count: number } | null>(null);
-  const enableTripleClearRef = useRef(enableTripleClear);
-  enableTripleClearRef.current = enableTripleClear;
-  const tripleClearTrackerRef = useRef<{ key: string; term: string; count: number; lastMs: number }>({
-    key: '',
-    term: '',
-    count: 0,
-    lastMs: 0,
-  });
-  const tripleClearResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [enableSpecialTriggers, setEnableSpecialTriggers] = useState(true);
+  const enableSpecialTriggersRef = useRef(enableSpecialTriggers);
+  enableSpecialTriggersRef.current = enableSpecialTriggers;
   const batchStopRequestedRef = useRef<boolean>(false);
 
   const [inspectJsonTitle, setInspectJsonTitle] = useState('');
@@ -367,14 +361,11 @@ export function SignStudio({
     (customHint?: string) => {
       if (autoComposeTimerRef.current) clearTimeout(autoComposeTimerRef.current);
       if (spellAutoCommitTimerRef.current) clearTimeout(spellAutoCommitTimerRef.current);
-      if (tripleClearResetTimerRef.current) clearTimeout(tripleClearResetTimerRef.current);
       stopSpeaking();
       setSpeaking(false);
       setGlossQueue([]);
       setComposeResult(null);
       setSpellBuffer('');
-      tripleClearTrackerRef.current = { key: '', term: '', count: 0, lastMs: 0 };
-      setTripleClearProgress(null);
       const msg = customHint ?? '已清除翻譯句子與已比詞彙，隨時可開始下一句對話。';
       setLiveCaptionHint(msg);
       onAnnounce(msg);
@@ -382,72 +373,101 @@ export function SignStudio({
     [onAnnounce]
   );
 
-  const pushGlossToken = useCallback(
-    (token: GlossToken) => {
-      // Check special action: repeating a `clear_screen_3x` sign (e.g. 「清除」) 3 times clears sentence & speech screen!
-      const isClearTrigger =
-        enableTripleClearRef.current && token.specialAction === 'clear_screen_3x';
-      let isWaitingForMoreClearReps = false;
+  const spellBufferRef = useRef(spellBuffer);
+  spellBufferRef.current = spellBuffer;
 
-      if (isClearTrigger) {
-        const nowMs = Date.now();
-        const key = token.lexiconEntryId ? `lex-${token.lexiconEntryId}` : token.term;
-        const prevTrack = tripleClearTrackerRef.current;
-        const nextCount =
-          prevTrack.key === key && nowMs - prevTrack.lastMs <= 6500 ? prevTrack.count + 1 : 1;
-        tripleClearTrackerRef.current = { key, term: token.term, count: nextCount, lastMs: nowMs };
+  const backspaceOneWordOrChar = useCallback(
+    (triggerTerm = '退回') => {
+      if (autoComposeTimerRef.current) clearTimeout(autoComposeTimerRef.current);
+      if (spellAutoCommitTimerRef.current) clearTimeout(spellAutoCommitTimerRef.current);
 
-        if (tripleClearResetTimerRef.current) clearTimeout(tripleClearResetTimerRef.current);
+      // 1) If digits/english spelling buffer has characters, delete 1 character first
+      if (spellBufferRef.current.length > 0) {
+        const nextBuf = spellBufferRef.current.slice(0, -1);
+        setSpellBuffer(nextBuf);
+        const msg = nextBuf
+          ? `觸發「${triggerTerm}」：緩衝區退回 1 字（剩餘 ${nextBuf}）`
+          : `觸發「${triggerTerm}」：緩衝區已清空`;
+        setLiveCaptionHint(msg);
+        onAnnounce(msg);
+        return;
+      }
 
-        if (nextCount >= 3) {
-          clearTranslationScreen(
-            `已重複比 3 次「${token.term}」，翻譯句子與發聲畫面已清除！`
-          );
-          return;
+      // 2) Otherwise remove the last word/token in glossQueue and update「翻譯句子與發聲」immediately!
+      setGlossQueue((prev) => {
+        if (prev.length === 0) {
+          // Fallback: if only a composed sentence exists, trim 1 character from it
+          setComposeResult((cur) => {
+            if (!cur || !cur.sentence) return null;
+            const trimmed = Array.from(cur.sentence).slice(0, -1).join('');
+            return trimmed ? { ...cur, sentence: trimmed } : null;
+          });
+          setLiveCaptionHint(`觸發「${triggerTerm}」：已退回 1 個字`);
+          onAnnounce(`已退回 1 個字`);
+          return prev;
         }
 
-        isWaitingForMoreClearReps = true;
-        setTripleClearProgress({ term: token.term, count: nextCount });
-        tripleClearResetTimerRef.current = setTimeout(() => {
-          tripleClearTrackerRef.current = { key: '', term: '', count: 0, lastMs: 0 };
-          setTripleClearProgress(null);
-        }, 6500);
-      } else {
-        tripleClearTrackerRef.current = { key: '', term: '', count: 0, lastMs: 0 };
-        setTripleClearProgress(null);
+        const removed = prev[prev.length - 1];
+        const next = prev.slice(0, -1);
+
+        if (next.length === 0) {
+          stopSpeaking();
+          setSpeaking(false);
+          setComposeResult(null);
+          const msg = `觸發「${triggerTerm}」：已退回「${removed.term}」，目前翻譯已清空`;
+          setLiveCaptionHint(msg);
+          onAnnounce(msg);
+        } else {
+          const msg = `觸發「${triggerTerm}」：已退回「${removed.term}」，剩餘 ${next.length} 個詞彙`;
+          setLiveCaptionHint(msg);
+          onAnnounce(msg);
+          // Re-compose remaining words right away so「翻譯句子與發聲」reflects the backspace immediately
+          autoComposeTimerRef.current = setTimeout(() => {
+            void handleComposeRef.current(next);
+          }, 120);
+        }
+
+        return next;
+      });
+    },
+    [onAnnounce]
+  );
+
+  const pushGlossToken = useCallback(
+    (token: GlossToken) => {
+      // Special trigger 1: `backspace_last` (e.g.「退回」) deletes 1 word/char on single sign
+      if (enableSpecialTriggersRef.current && token.specialAction === 'backspace_last') {
+        backspaceOneWordOrChar(token.term);
+        return;
+      }
+
+      // Special trigger 2: `clear_screen_3x` (e.g.「清除」) clears Translation & Voice immediately on single sign
+      if (enableSpecialTriggersRef.current && token.specialAction === 'clear_screen_3x') {
+        clearTranslationScreen(`觸發「${token.term}」：翻譯句子與發聲畫面已清除！`);
+        return;
       }
 
       setGlossQueue((prev) => {
-        // Automatically assemble consecutive single letters/digits & look-alikes (e.g. L + 0 + 2 + E -> love)
+        // Automatically assemble consecutive single letters/digits & look-alikes / TSL compounds
         const next = assembleGlossQueue([...prev, token]).slice(-8);
         const latestTerm = next[next.length - 1]?.term ?? token.term;
         const wasAssembled = latestTerm.toLowerCase() !== token.term.toLowerCase();
-        if (isWaitingForMoreClearReps) {
-          const curCount = tripleClearTrackerRef.current.count;
-          setLiveCaptionHint(
-            `清除手勢 ${curCount} / 3：再重複比 ${3 - curCount} 次「${token.term}」即清除翻譯句子與發聲畫面`
-          );
-        } else {
-          setLiveCaptionHint(
-            wasAssembled
-              ? `自動組字：${latestTerm}（已併合相似手形為單一詞彙）`
-              : `即時辨識：${latestTerm}（${TONE_LABELS[token.nmm.toneTag]}）`
-          );
-        }
+        setLiveCaptionHint(
+          wasAssembled
+            ? `自動組詞：${latestTerm}（已併合為單一詞彙）`
+            : `即時辨識：${latestTerm}（${TONE_LABELS[token.nmm.toneTag]}）`
+        );
         if (autoLiveComposeRef.current) {
           if (autoComposeTimerRef.current) clearTimeout(autoComposeTimerRef.current);
-          autoComposeTimerRef.current = setTimeout(
-            () => {
-              void handleComposeRef.current(next);
-            },
-            isWaitingForMoreClearReps ? 2600 : 1400
-          );
+          autoComposeTimerRef.current = setTimeout(() => {
+            void handleComposeRef.current(next);
+          }, 1400);
         }
         return next;
       });
       onAnnounce(`辨識到詞彙 ${token.term}`);
     },
-    [clearTranslationScreen, onAnnounce]
+    [backspaceOneWordOrChar, clearTranslationScreen, onAnnounce]
   );
 
   const pushGlossRef = useRef(pushGlossToken);
@@ -474,7 +494,6 @@ export function SignStudio({
       cancelAnimationFrame(rafRef.current);
       if (autoComposeTimerRef.current) clearTimeout(autoComposeTimerRef.current);
       if (spellAutoCommitTimerRef.current) clearTimeout(spellAutoCommitTimerRef.current);
-      if (tripleClearResetTimerRef.current) clearTimeout(tripleClearResetTimerRef.current);
       if (streamRef.current) {
         for (const t of streamRef.current.getTracks()) t.stop();
       }
@@ -1509,19 +1528,139 @@ export function SignStudio({
     title: string,
     samples: MotionSample[],
     activeIdx = 0,
-    slotIndex?: number
+    slotIndex?: number,
+    lexiconEntryId?: number
   ) => {
-    if (samples.length === 0) {
+    if (samples.length === 0 && lexiconEntryId === undefined) {
       onAlert(`「${title}」目前尚未有骨架資料，請先點「新增骨架」錄製。`);
       return;
     }
     setInspectingSkeleton({
       title,
       samples,
-      activeIdx: Math.min(activeIdx, samples.length - 1),
+      activeIdx: samples.length > 0 ? Math.min(activeIdx, samples.length - 1) : 0,
       slotIndex,
+      lexiconEntryId,
     });
     skeletonInspectDialogRef.current?.showModal();
+  };
+
+  // Curator-only: directly modify (replace / append / remove) any lexicon entry skeleton right inside Live Studio!
+  const curatorEditLexiconSkeleton = async (
+    entry: LexiconEntry,
+    action: 'replace' | 'append' | 'remove',
+    skeletonIdx = 0
+  ) => {
+    if (!isCurator) {
+      onAlert('僅詞庫管理員可在翻譯頁面直接修改詞庫骨架。');
+      return;
+    }
+    const currentCount = entry.canonicalMotions?.length ?? 0;
+
+    if (action === 'remove') {
+      const res = await fetch(`/api/lexicon/${entry.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          removeMotionIndex: skeletonIdx,
+          changeNote: `管理員於翻譯頁面刪除「${entry.term}」骨架 #${skeletonIdx + 1}`,
+        }),
+      });
+      const data = (await res.json()) as { entries?: LexiconEntry[]; error?: string };
+      if (!res.ok) {
+        onAlert(data.error ?? '刪除詞庫骨架失敗。');
+        return;
+      }
+      if (data.entries) onEntriesUpdated(data.entries);
+      setLiveCaptionHint(`已刪除詞庫「${entry.term}」骨架 #${skeletonIdx + 1}`);
+      onAnnounce(`已刪除詞庫 ${entry.term} 骨架 #${skeletonIdx + 1}`);
+      return;
+    }
+
+    if (action === 'append' && currentCount >= 3) {
+      onAlert(`「${entry.term}」已達 3 / 3 組骨架上限，請先刪除舊骨架或改用「修改覆蓋」。`);
+      return;
+    }
+
+    if (!cameraActive) {
+      await startCamera();
+    }
+    if (!streamRef.current || !trackerRef.current) {
+      onAlert('請先允許瀏覽器開啟鏡頭，再拍攝修改骨架。');
+      return;
+    }
+
+    if (autoComposeTimerRef.current) clearTimeout(autoComposeTimerRef.current);
+    if (spellAutoCommitTimerRef.current) clearTimeout(spellAutoCommitTimerRef.current);
+    setLiveDetectBadge('');
+    setRecordingSlotIndex(-1);
+    const effectiveAction = action === 'replace' && currentCount === 0 ? 'append' : action;
+    setRecordingLabel(
+      effectiveAction === 'replace'
+        ? `修改「${entry.term}」骨架 #${skeletonIdx + 1}`
+        : `新增「${entry.term}」第 ${currentCount + 1} 組骨架`
+    );
+    setRecordCountdown(3);
+    setLiveCaptionHint(`準備修改詞庫「${entry.term}」骨架，倒數結束時請比出手勢…`);
+
+    for (let c = 3; c >= 1; c -= 1) {
+      setRecordCountdown(c);
+      await new Promise((r) => setTimeout(r, 650));
+    }
+
+    setRecordCountdown(0);
+    recordBufferRef.current = [];
+    recordStartTimeRef.current = Date.now();
+    setIsCapturingFrames(true);
+    setLiveCaptionHint(`正在擷取「${entry.term}」新骨架參數（約 1.6 秒）…`);
+
+    await new Promise((r) => setTimeout(r, 1650));
+    setIsCapturingFrames(false);
+    setRecordingSlotIndex(null);
+    setRecordingLabel('');
+
+    const captured = recordBufferRef.current;
+    const duration = Date.now() - recordStartTimeRef.current;
+    if (captured.length < 4) {
+      onAlert(`未偵測到「${entry.term}」的手部骨架，請讓手部完整入鏡後再試一次。`);
+      return;
+    }
+
+    const newSample = buildMotionSample(captured, duration, `studio-edit-${entry.id}-${Date.now()}`);
+    const payload =
+      effectiveAction === 'replace'
+        ? {
+            replaceMotionIndex: skeletonIdx,
+            replaceMotion: newSample,
+            changeNote: `管理員於翻譯頁面修改覆蓋「${entry.term}」骨架 #${skeletonIdx + 1}`,
+          }
+        : {
+            appendMotion: newSample,
+            changeNote: `管理員於翻譯頁面為「${entry.term}」新增第 ${currentCount + 1} 組骨架`,
+          };
+
+    const res = await fetch(`/api/lexicon/${entry.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = (await res.json()) as {
+      entry?: LexiconEntry;
+      entries?: LexiconEntry[];
+      error?: string;
+    };
+    if (!res.ok) {
+      onAlert(data.error ?? `更新「${entry.term}」骨架失敗。`);
+      return;
+    }
+    if (data.entries) onEntriesUpdated(data.entries);
+    const nextTotal = data.entry?.canonicalMotions?.length ?? currentCount;
+    const msg =
+      effectiveAction === 'replace'
+        ? `已修改詞庫「${entry.term}」骨架 #${skeletonIdx + 1}（目前 ${nextTotal} / 3 組），即時辨識已同步更新！`
+        : `已為詞庫「${entry.term}」新增骨架（目前 ${nextTotal} / 3 組），即時辨識已同步更新！`;
+    setLiveCaptionHint(msg);
+    onAnnounce(msg);
   };
 
   const openJsonInspector = (title: string, payload: unknown) => {
@@ -1555,18 +1694,18 @@ export function SignStudio({
         aria-label="即時手語鏡頭溝通區"
       >
         <div className="overflow-hidden border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-xs lg:rounded-2xl lg:border lg:shadow-none">
-          {/* Compact top control bar */}
-          <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-[var(--border-subtle)] px-2.5 py-1.5 sm:gap-2 sm:px-4 sm:py-2.5">
+          {/* Ultra-slim single-row mode + camera toggle bar (~38px on mobile) */}
+          <div className="flex items-center justify-between gap-1.5 border-b border-[var(--border-subtle)] px-2.5 py-1 sm:gap-2 sm:px-4 sm:py-2">
             <div
-              className="inline-flex rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-paper)] p-0.5"
+              className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-paper)] p-0.5 sm:rounded-xl"
               role="group"
               aria-label="即時辨識模式"
             >
               {(
                 [
-                  { id: 'tsl_words', label: '手語' },
-                  { id: 'digits', label: '數字 0–10' },
-                  { id: 'english', label: '英文 A–Z' },
+                  { id: 'tsl_words', label: '手語', shortLabel: '手語' },
+                  { id: 'digits', label: '數字 0–10', shortLabel: '數字' },
+                  { id: 'english', label: '英文 A–Z', shortLabel: '英文' },
                 ] as const
               ).map((m) => (
                 <button
@@ -1574,20 +1713,22 @@ export function SignStudio({
                   type="button"
                   aria-pressed={recognitionMode === m.id}
                   onClick={() => setRecognitionMode(m.id)}
-                  className={`min-h-[32px] rounded-lg px-2.5 text-xs font-bold transition-colors sm:min-h-[36px] sm:px-3 ${
+                  className={`min-h-[30px] rounded-md px-2.5 text-xs font-bold transition-colors sm:min-h-[36px] sm:rounded-lg sm:px-3 ${
                     recognitionMode === m.id
                       ? 'bg-[var(--ink-primary)] text-white'
                       : 'text-[var(--ink-secondary)] hover:bg-white'
                   }`}
                 >
-                  {m.label}
+                  <span className="sm:hidden">{m.shortLabel}</span>
+                  <span className="hidden sm:inline">{m.label}</span>
                 </button>
               ))}
             </div>
 
             <div className="flex items-center gap-1.5">
+              {/* Flip / mirror buttons show in toolbar on sm+/desktop; float on video corner on mobile to keep toolbar ultra-compact */}
               {cameraActive && (
-                <>
+                <div className="hidden items-center gap-1.5 sm:flex">
                   <button
                     type="button"
                     onClick={() => {
@@ -1596,7 +1737,7 @@ export function SignStudio({
                       setMirrored(next === 'user');
                       void startCamera(next);
                     }}
-                    className="inline-flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg border border-[var(--border-subtle)] text-[var(--ink-primary)] hover:bg-[var(--bg-muted)] sm:min-h-[38px] sm:min-w-[38px]"
+                    className="inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-lg border border-[var(--border-subtle)] text-[var(--ink-primary)] hover:bg-[var(--bg-muted)]"
                     aria-label="切換前後鏡頭"
                     title="切換前後鏡頭"
                   >
@@ -1608,36 +1749,36 @@ export function SignStudio({
                     aria-pressed={mirrored}
                     aria-label="鏡像翻轉"
                     title="鏡像翻轉"
-                    className="inline-flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg border border-[var(--border-subtle)] text-[var(--ink-primary)] hover:bg-[var(--bg-muted)] sm:min-h-[38px] sm:min-w-[38px]"
+                    className="inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-lg border border-[var(--border-subtle)] text-[var(--ink-primary)] hover:bg-[var(--bg-muted)]"
                   >
                     <FlipHorizontal2 className="h-4 w-4" aria-hidden="true" />
                   </button>
-                </>
+                </div>
               )}
               <button
                 type="button"
                 disabled={cameraLoading}
                 onClick={() => (cameraActive ? stopCamera() : void startCamera())}
-                className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-xl px-3 text-xs font-bold transition-colors sm:min-h-[40px] sm:px-3.5 sm:text-sm ${
+                className={`inline-flex min-h-[32px] items-center gap-1 rounded-lg px-2.5 text-xs font-bold transition-colors sm:min-h-[40px] sm:gap-1.5 sm:rounded-xl sm:px-3.5 sm:text-sm ${
                   cameraActive
                     ? 'bg-[var(--accent-reject)] text-white hover:opacity-90'
                     : 'bg-[var(--accent-sign)] text-white hover:bg-[var(--accent-sign-hover)]'
                 }`}
               >
                 {cameraLoading ? (
-                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  <Loader2 className="h-3.5 w-3.5 animate-spin sm:h-4 sm:w-4" aria-hidden="true" />
                 ) : cameraActive ? (
-                  <CameraOff className="h-4 w-4" aria-hidden="true" />
+                  <CameraOff className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
                 ) : (
-                  <Camera className="h-4 w-4" aria-hidden="true" />
+                  <Camera className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
                 )}
                 {cameraLoading ? '載入中…' : cameraActive ? '關閉鏡頭' : '開啟鏡頭'}
               </button>
             </div>
           </div>
 
-          {/* Video + Skeleton Canvas Container (pinned ~28-30dvh on mobile so top camera & bottom controls share 1 screen!) */}
-          <div className="relative h-[28dvh] min-h-[168px] max-h-[250px] w-full bg-[#101e1b] lg:aspect-[4/3] lg:h-auto lg:max-h-none">
+          {/* Video + Skeleton Canvas Container: taller ~35dvh on mobile thanks to slim header & floating status overlay! */}
+          <div className="relative h-[35dvh] min-h-[210px] max-h-[320px] w-full bg-[#101e1b] lg:aspect-[4/3] lg:h-auto lg:max-h-none">
             <video
               ref={videoRef}
               playsInline
@@ -1667,11 +1808,6 @@ export function SignStudio({
                   {liveDetectBadge && (
                     <span className="rounded-md bg-[var(--accent-sign)] px-2.5 py-0.5 text-xs font-bold text-white shadow">
                       {liveDetectBadge}
-                    </span>
-                  )}
-                  {tripleClearProgress && (
-                    <span className="rounded-md bg-[var(--accent-nmm)] px-2.5 py-0.5 text-xs font-bold text-white shadow">
-                      重複「{tripleClearProgress.term}」{tripleClearProgress.count} / 3（再 {3 - tripleClearProgress.count} 次清畫面）
                     </span>
                   )}
                 </div>
@@ -1742,23 +1878,58 @@ export function SignStudio({
               </div>
             )}
 
-            {/* Live Detected Gloss Strip inside Camera bottom so eyes stay on frame */}
-            {cameraActive && glossQueue.length > 0 && (
-              <div className="pointer-events-none absolute inset-x-2.5 bottom-2 flex flex-wrap items-center gap-1">
-                {glossQueue.slice(-4).map((g) => (
-                  <span
-                    key={g.id}
-                    className="rounded-md bg-black/75 px-2 py-0.5 text-xs font-bold text-[#9cf2e3] shadow"
-                  >
-                    {g.term}
-                  </span>
-                ))}
+            {/* Mobile floating flip/mirror corner buttons on active video */}
+            {cameraActive && (
+              <div className="absolute right-2.5 bottom-2 z-10 flex items-center gap-1.5 sm:hidden">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = facingMode === 'user' ? 'environment' : 'user';
+                    setFacingMode(next);
+                    setMirrored(next === 'user');
+                    void startCamera(next);
+                  }}
+                  aria-label="切換前後鏡頭"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur-xs"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMirrored((m) => !m)}
+                  aria-pressed={mirrored}
+                  aria-label="鏡像翻轉"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur-xs"
+                >
+                  <FlipHorizontal2 className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            )}
+
+            {/* Translucent auxiliary subtitle & detected gloss pills inside Camera bottom (replaces duplicate bottom toast!) */}
+            {cameraActive && (
+              <div className="pointer-events-none absolute bottom-2 left-2.5 right-24 flex flex-col items-start gap-1 sm:right-2.5">
+                {glossQueue.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1">
+                    {glossQueue.slice(-4).map((g) => (
+                      <span
+                        key={g.id}
+                        className="rounded-md bg-black/75 px-2 py-0.5 text-xs font-bold text-[#9cf2e3] shadow"
+                      >
+                        {g.term}
+                      </span>
+                    ))}
+                  </div>
+                )}
+                <span className="max-w-full truncate rounded-md bg-black/65 px-2 py-0.5 text-[11px] font-medium text-white/95 sm:hidden">
+                  {liveCaptionHint}
+                </span>
               </div>
             )}
           </div>
 
-          {/* Slim Live Caption Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 bg-[var(--ink-primary)] px-3 py-2 text-white sm:flex-nowrap sm:px-3.5 sm:py-2.5">
+          {/* Slim Live Caption Bar (desktop sm+ only; mobile floats status over camera & moves checkboxes to bottom pane to save ~60px!) */}
+          <div className="hidden items-center justify-between gap-2 bg-[var(--ink-primary)] px-3.5 py-2.5 text-white sm:flex">
             <p className="truncate text-xs font-medium sm:text-sm">{liveCaptionHint}</p>
             <div className="flex shrink-0 items-center gap-2.5 text-[11px]">
               <label className="inline-flex cursor-pointer items-center gap-1">
@@ -1781,15 +1952,15 @@ export function SignStudio({
               </label>
               <label
                 className="inline-flex cursor-pointer items-center gap-1"
-                title="勾選後，連續重複比 3 次已啟用此特殊功能的詞彙（如「清除」），自動清空翻譯句子與發聲畫面"
+                title="勾選後，比一次「退回」即退一個字／詞、比一次「清除」即清空翻譯句子與發聲畫面"
               >
                 <input
                   type="checkbox"
-                  checked={enableTripleClear}
-                  onChange={(e) => setEnableTripleClear(e.target.checked)}
+                  checked={enableSpecialTriggers}
+                  onChange={(e) => setEnableSpecialTriggers(e.target.checked)}
                   className="h-3.5 w-3.5 accent-[var(--accent-nmm)]"
                 />
-                3 次清除畫面
+                特殊手勢觸發
               </label>
             </div>
           </div>
@@ -1861,51 +2032,47 @@ export function SignStudio({
         {/* Curator Digits / English Recalibration Grid (below Translation on mobile so Translation stays top of bottom pane; camera stays pinned while tapping any digit/letter!) */}
         {isCurator && (recognitionMode === 'digits' || recognitionMode === 'english') && (
           <div className="order-3 lg:col-span-7 lg:col-start-1 lg:row-start-3">
-            {/* Digits 0-10 One-Click Recalibration Strip — Curator ONLY */}
+            {/* Digits 0-10 One-Click Skeleton Editor Strip — Curator ONLY */}
             {recognitionMode === 'digits' && (
               <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-3">
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-bold text-[var(--ink-primary)]">
-                    點任一數字新增你的比法骨架（每個數字最多可存 3 個骨架）
+                    點任一數字開啟修改骨架（每個數字最多可存 3 個骨架）
                   </span>
                   <span className="text-[11px] text-[var(--accent-sign)]">
-                    常用校正：5、6、7、10
+                    點選可檢視／重拍／新增／刪除
                   </span>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10'].map((digit) => {
-                    const personalSlot = slots.find(
-                      (s) => s.term === digit || s.terms.includes(digit)
-                    );
                     const lexEntry = lexiconEntries.find(
                       (e) => e.category === '數字（固定）' && e.term === digit
                     );
-                    const skeletonCount = Math.max(
-                      personalSlot?.samples.length ?? 0,
-                      lexEntry?.canonicalMotions?.length ?? 0
-                    );
-                    const isFull = skeletonCount >= 3;
+                    const lexMotions = lexEntry?.canonicalMotions ?? [];
+                    const skeletonCount = lexMotions.length;
                     return (
                       <button
                         key={digit}
                         type="button"
-                        disabled={recordingSlotIndex !== null || isFull}
-                        onClick={() => void calibrateSpecificTerm(digit)}
+                        disabled={recordingSlotIndex !== null}
+                        onClick={() => {
+                          if (lexEntry) {
+                            openSkeletonInspector(digit, lexMotions, 0, undefined, lexEntry.id);
+                          } else {
+                            void calibrateSpecificTerm(digit);
+                          }
+                        }}
                         className={`tabular-nums inline-flex min-h-[34px] items-center gap-1 rounded-lg border px-2.5 text-xs font-bold transition-colors disabled:opacity-50 ${
                           skeletonCount > 0
-                            ? 'border-[var(--accent-sign)] bg-[var(--accent-sign)] text-white'
+                            ? 'border-[var(--accent-sign)] bg-[var(--accent-sign)] text-white hover:bg-[var(--accent-sign-hover)]'
                             : ['5', '6', '7', '10'].includes(digit)
                               ? 'border-[var(--accent-nmm)] bg-[var(--accent-nmm-soft)] text-[var(--accent-nmm)] hover:bg-[var(--accent-nmm)] hover:text-white'
                               : 'border-[var(--border-subtle)] bg-white text-[var(--ink-primary)] hover:border-[var(--accent-sign)]'
                         }`}
-                        title={
-                          isFull
-                            ? `數字 ${digit} 已達 3/3 個骨架上限，請先刪除舊骨架再新增`
-                            : `點擊為數字 ${digit} 新增第 ${skeletonCount + 1} / 3 個骨架`
-                        }
+                        title={`點擊開啟數字 ${digit} 的修改骨架視窗（目前 ${skeletonCount} / 3 組）`}
                       >
                         <Camera className="h-3 w-3" aria-hidden="true" />
-                        <span>拍 {digit}</span>
+                        <span>{digit}</span>
                         {skeletonCount > 0 && (
                           <span className="rounded bg-white/20 px-1 text-[10px]">
                             {skeletonCount}/3
@@ -1918,41 +2085,42 @@ export function SignStudio({
               </div>
             )}
 
-            {/* English A-Z One-Click Recalibration Strip — Curator ONLY */}
+            {/* English A-Z One-Click Skeleton Editor Strip — Curator ONLY */}
             {recognitionMode === 'english' && (
               <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-3">
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-bold text-[var(--ink-primary)]">
-                    點任一英文字母新增你的比法骨架（每個字母最多可存 3 個骨架）
+                    點任一英文字母開啟修改骨架（每個字母最多可存 3 個骨架）
+                  </span>
+                  <span className="text-[11px] text-[var(--accent-sign)]">
+                    點選可檢視／重拍／新增／刪除
                   </span>
                 </div>
                 <div className="flex flex-wrap gap-1">
                   {'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map((letter) => {
-                    const pSlot = slots.find((s) => s.term === letter);
                     const lEntry = lexiconEntries.find(
                       (e) => e.category === '英文（固定）' && e.term === letter
                     );
-                    const count = Math.max(
-                      pSlot?.samples.length ?? 0,
-                      lEntry?.canonicalMotions?.length ?? 0
-                    );
-                    const isFull = count >= 3;
+                    const lexMotions = lEntry?.canonicalMotions ?? [];
+                    const count = lexMotions.length;
                     return (
                       <button
                         key={letter}
                         type="button"
-                        disabled={recordingSlotIndex !== null || isFull}
-                        onClick={() => void calibrateSpecificTerm(letter)}
+                        disabled={recordingSlotIndex !== null}
+                        onClick={() => {
+                          if (lEntry) {
+                            openSkeletonInspector(letter, lexMotions, 0, undefined, lEntry.id);
+                          } else {
+                            void calibrateSpecificTerm(letter);
+                          }
+                        }}
                         className={`inline-flex min-h-[32px] min-w-[38px] items-center justify-center gap-0.5 rounded-md border px-1.5 text-xs font-bold transition-colors disabled:opacity-50 ${
                           count > 0
-                            ? 'border-[var(--accent-sign)] bg-[var(--accent-sign)] text-white'
+                            ? 'border-[var(--accent-sign)] bg-[var(--accent-sign)] text-white hover:bg-[var(--accent-sign-hover)]'
                             : 'border-[var(--border-subtle)] bg-white text-[var(--ink-primary)] hover:border-[var(--accent-sign)]'
                         }`}
-                        title={
-                          isFull
-                            ? `英文 ${letter} 已達 3/3 骨架上限`
-                            : `點擊為英文 ${letter} 新增第 ${count + 1} / 3 個骨架`
-                        }
+                        title={`點擊開啟英文 ${letter} 的修改骨架視窗（目前 ${count} / 3 組）`}
                       >
                         <span>{letter}</span>
                         {count > 0 && <span className="text-[9px] opacity-85">{count}/3</span>}
@@ -2392,16 +2560,11 @@ export function SignStudio({
           className="order-2 flex flex-col gap-3 lg:col-span-5 lg:col-start-8 lg:row-span-4 lg:gap-4"
           aria-label="即時句子與語音播報"
         >
-        {/* Primary Speak & Big Sentence Card (IMMEDIATELY under Camera on mobile — fits in 1 screen with ZERO scroll!) */}
-        <div className="rounded-2xl border-2 border-[var(--accent-sign)]/35 bg-[var(--bg-surface)] p-3.5 sm:p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+        {/* Primary Speak & Big Sentence Card (streamlined single-row 4 buttons on mobile for max reading area!) */}
+        <div className="rounded-2xl border-2 border-[var(--accent-sign)]/35 bg-[var(--bg-surface)] p-3 sm:p-4">
+          <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <h2 className="text-sm font-bold text-[var(--accent-sign)]">翻譯句子與發聲</h2>
-              {tripleClearProgress && (
-                <span className="tabular-nums rounded-full bg-[var(--accent-nmm)] px-2.5 py-0.5 text-[11px] font-bold text-white">
-                  「{tripleClearProgress.term}」{tripleClearProgress.count}/3
-                </span>
-              )}
             </div>
             <div className="inline-flex rounded-lg border border-[var(--border-subtle)] p-0.5" role="group" aria-label="翻譯輸出語言">
               {(
@@ -2416,7 +2579,7 @@ export function SignStudio({
                   type="button"
                   aria-pressed={outputLanguage === lang.id}
                   onClick={() => setOutputLanguage(lang.id)}
-                  className={`min-h-[28px] rounded-md px-2.5 text-xs font-bold ${
+                  className={`min-h-[26px] rounded-md px-2 text-xs font-bold sm:min-h-[28px] sm:px-2.5 ${
                     outputLanguage === lang.id
                       ? 'bg-[var(--ink-primary)] text-white'
                       : 'text-[var(--ink-secondary)] hover:bg-[var(--bg-muted)]'
@@ -2428,14 +2591,14 @@ export function SignStudio({
             </div>
           </div>
 
-          <div className="mt-2.5 min-h-[76px] rounded-xl bg-[var(--bg-paper)] p-3.5">
+          <div className="mt-2 min-h-[68px] rounded-xl bg-[var(--bg-paper)] p-3 sm:mt-2.5 sm:min-h-[76px] sm:p-3.5">
             {composeResult ? (
               <>
-                <p className="whitespace-pre-line text-2xl font-bold leading-snug text-[var(--ink-primary)]">
+                <p className="whitespace-pre-line text-xl font-bold leading-snug text-[var(--ink-primary)] sm:text-2xl">
                   {composeResult.sentence}
                 </p>
                 {composeResult.alternatives.length > 0 && (
-                  <div className="mt-2 flex flex-wrap gap-1.5">
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
                     {composeResult.alternatives.map((alt) => (
                       <button
                         key={alt}
@@ -2452,54 +2615,54 @@ export function SignStudio({
                 )}
               </>
             ) : (
-              <p className="text-sm leading-relaxed text-[var(--ink-secondary)]">
+              <p className="text-xs leading-relaxed text-[var(--ink-secondary)] sm:text-sm">
                 對鏡頭比出手語，或點選下方常用詞，系統會即時組成自然口語並支援語音發聲。
               </p>
             )}
           </div>
 
-          {/* Primary Mobile Thumb-Friendly Action Rows */}
-          <div className="mt-3 grid grid-cols-12 gap-2">
+          {/* Sleek single-row 4-button action bar on mobile (saves ~50px!), spacious 2-row on sm+ */}
+          <div className="mt-2.5 grid grid-cols-12 gap-1.5 sm:mt-3 sm:gap-2">
             <button
               type="button"
               disabled={!composeResult || !isSpeechSupported()}
               onClick={() => handleSpeak()}
-              className="col-span-6 inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[var(--ink-primary)] px-3 text-sm font-bold text-white hover:opacity-90 disabled:opacity-40 sm:text-base"
+              className="col-span-4 inline-flex min-h-[42px] items-center justify-center gap-1 rounded-xl bg-[var(--ink-primary)] px-1.5 text-xs font-bold text-white hover:opacity-90 disabled:opacity-40 sm:col-span-6 sm:min-h-[48px] sm:gap-2 sm:px-3 sm:text-base"
             >
               {speaking ? (
-                <VolumeX className="h-5 w-5" aria-hidden="true" />
+                <VolumeX className="h-4 w-4 shrink-0 sm:h-5 sm:w-5" aria-hidden="true" />
               ) : (
-                <Volume2 className="h-5 w-5" aria-hidden="true" />
+                <Volume2 className="h-4 w-4 shrink-0 sm:h-5 sm:w-5" aria-hidden="true" />
               )}
-              {speaking ? '停止發聲' : '播放說話'}
+              <span>{speaking ? '停止' : '播放說話'}</span>
             </button>
 
             <button
               type="button"
               disabled={!composeResult}
               onClick={() => fullscreenDialogRef.current?.showModal()}
-              className="col-span-6 inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-white px-3 text-sm font-bold text-[var(--ink-primary)] hover:bg-[var(--bg-muted)] disabled:opacity-40"
+              className="col-span-2 inline-flex min-h-[42px] items-center justify-center gap-1 rounded-xl border border-[var(--border-strong)] bg-white px-1 text-xs font-bold text-[var(--ink-primary)] hover:bg-[var(--bg-muted)] disabled:opacity-40 sm:col-span-6 sm:min-h-[48px] sm:gap-1.5 sm:px-3 sm:text-sm"
             >
-              <Expand className="h-4 w-4" aria-hidden="true" />
-              大字展示
+              <Expand className="hidden h-4 w-4 shrink-0 sm:inline" aria-hidden="true" />
+              <span className="sm:hidden">大字</span>
+              <span className="hidden sm:inline">大字展示</span>
             </button>
-          </div>
 
-          <div className="mt-2 grid grid-cols-12 gap-2">
             <button
               type="button"
               disabled={composing || glossQueue.length === 0}
               onClick={() => void handleCompose()}
               title="立即重新分析詞彙並組成句子"
               aria-label="AI 分析組句"
-              className="col-span-7 inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-[var(--accent-sign)] px-3 text-xs font-bold text-white hover:bg-[var(--accent-sign-hover)] disabled:opacity-40 sm:text-sm"
+              className="col-span-3 inline-flex min-h-[42px] items-center justify-center gap-1 rounded-xl bg-[var(--accent-sign)] px-1.5 text-xs font-bold text-white hover:bg-[var(--accent-sign-hover)] disabled:opacity-40 sm:col-span-7 sm:gap-1.5 sm:px-3 sm:text-sm"
             >
               {composing ? (
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0 sm:h-4 sm:w-4" aria-hidden="true" />
               ) : (
-                <Sparkles className="h-4 w-4" aria-hidden="true" />
+                <Sparkles className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" aria-hidden="true" />
               )}
-              {composing ? '組句中…' : 'AI 分析組句'}
+              <span className="sm:hidden">{composing ? '組句…' : '組句'}</span>
+              <span className="hidden sm:inline">{composing ? '組句中…' : 'AI 分析組句'}</span>
             </button>
 
             <button
@@ -2508,11 +2671,45 @@ export function SignStudio({
               onClick={() => clearTranslationScreen()}
               title="停止語音並清除目前的翻譯句子與已比詞彙"
               aria-label="清除翻譯句子與發聲畫面"
-              className="col-span-5 inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-[var(--accent-reject)]/45 bg-[var(--accent-reject-soft)] px-3 text-xs font-bold text-[var(--accent-reject)] hover:bg-[var(--accent-reject)] hover:text-white disabled:opacity-40 sm:text-sm"
+              className="col-span-3 inline-flex min-h-[42px] items-center justify-center gap-1 rounded-xl border border-[var(--accent-reject)]/45 bg-[var(--accent-reject-soft)] px-1.5 text-xs font-bold text-[var(--accent-reject)] hover:bg-[var(--accent-reject)] hover:text-white disabled:opacity-40 sm:col-span-5 sm:gap-1.5 sm:px-3 sm:text-sm"
             >
-              <Trash2 className="h-4 w-4" aria-hidden="true" />
-              清除
+              <Trash2 className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" aria-hidden="true" />
+              <span>清除</span>
             </button>
+          </div>
+
+          {/* Mobile compact auto-option toggles tucked cleanly inside bottom pane (moved out of top fixed camera bar!) */}
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2 text-[11px] text-[var(--ink-secondary)] sm:hidden">
+            <label className="inline-flex cursor-pointer items-center gap-1">
+              <input
+                type="checkbox"
+                checked={autoLiveCompose}
+                onChange={(e) => setAutoLiveCompose(e.target.checked)}
+                className="h-3.5 w-3.5 accent-[var(--accent-sign)]"
+              />
+              自動組句
+            </label>
+            <label className="inline-flex cursor-pointer items-center gap-1">
+              <input
+                type="checkbox"
+                checked={autoSpeakOnCompose}
+                onChange={(e) => setAutoSpeakOnCompose(e.target.checked)}
+                className="h-3.5 w-3.5 accent-[var(--accent-sign)]"
+              />
+              自動說話
+            </label>
+            <label
+              className="inline-flex cursor-pointer items-center gap-1"
+              title="比一次「退回」退一字詞、比一次「清除」清空翻譯畫面"
+            >
+              <input
+                type="checkbox"
+                checked={enableSpecialTriggers}
+                onChange={(e) => setEnableSpecialTriggers(e.target.checked)}
+                className="h-3.5 w-3.5 accent-[var(--accent-nmm)]"
+              />
+              特殊觸發
+            </label>
           </div>
         </div>
 
@@ -2591,33 +2788,55 @@ export function SignStudio({
 
                     <div className="flex items-center gap-1">
                       {(() => {
+                        const matchedLexEntry =
+                          (tok.lexiconEntryId
+                            ? lexiconEntries.find((e) => e.id === tok.lexiconEntryId)
+                            : undefined) ??
+                          lexiconEntries.find(
+                            (e) => e.term === tok.term || e.topDisplayTerm === tok.term
+                          );
                         const matchedSamples =
                           (tok.slotIndex
                             ? slots.find((s) => s.slotIndex === tok.slotIndex)?.samples
                             : undefined) ??
-                          (tok.lexiconEntryId
-                            ? lexiconEntries.find((e) => e.id === tok.lexiconEntryId)
-                                ?.canonicalMotions
-                            : undefined) ??
+                          matchedLexEntry?.canonicalMotions ??
                           [];
-                        if (matchedSamples.length === 0) return null;
                         return (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              openSkeletonInspector(
-                                tok.term,
-                                matchedSamples,
-                                0,
-                                tok.slotIndex ?? undefined
-                              )
-                            }
-                            title="點擊讀取檢查骨架"
-                            className="inline-flex min-h-[30px] items-center gap-1 rounded-lg border border-[var(--accent-sign)]/40 bg-[var(--accent-sign-soft)] px-2 text-[11px] font-bold text-[var(--accent-sign)] hover:bg-[var(--accent-sign)] hover:text-white"
-                          >
-                            <Hand className="h-3 w-3" aria-hidden="true" />
-                            讀骨架
-                          </button>
+                          <>
+                            {matchedSamples.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  openSkeletonInspector(
+                                    tok.term,
+                                    matchedSamples,
+                                    0,
+                                    tok.slotIndex ?? undefined,
+                                    matchedLexEntry?.id
+                                  )
+                                }
+                                title="點擊讀取檢查骨架"
+                                className="inline-flex min-h-[30px] items-center gap-1 rounded-lg border border-[var(--accent-sign)]/40 bg-[var(--accent-sign-soft)] px-2 text-[11px] font-bold text-[var(--accent-sign)] hover:bg-[var(--accent-sign)] hover:text-white"
+                              >
+                                <Hand className="h-3 w-3" aria-hidden="true" />
+                                讀骨架
+                              </button>
+                            )}
+                            {isCurator && matchedLexEntry && (
+                              <button
+                                type="button"
+                                disabled={recordingSlotIndex !== null}
+                                onClick={() =>
+                                  void curatorEditLexiconSkeleton(matchedLexEntry, 'replace', 0)
+                                }
+                                title={`管理員直接重拍修改詞庫「${matchedLexEntry.term}」骨架`}
+                                className="inline-flex min-h-[30px] items-center gap-1 rounded-lg border border-[var(--accent-nmm)]/50 bg-[var(--accent-nmm-soft)] px-2 text-[11px] font-bold text-[var(--accent-nmm)] hover:bg-[var(--accent-nmm)] hover:text-white disabled:opacity-45"
+                              >
+                                <Camera className="h-3 w-3" aria-hidden="true" />
+                                修改骨架
+                              </button>
+                            )}
+                          </>
                         );
                       })()}
                       <button
@@ -2674,16 +2893,16 @@ export function SignStudio({
             </ol>
           )}
 
-          {/* Compact 1-tap Common TSL Words (always includes active specialAction gestures like「清除」) */}
+          {/* Compact 1-tap Common TSL Words (always includes active specialAction gestures like「清除」&「退回」) */}
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-[11px] font-semibold text-[var(--ink-secondary)]">常用詞：</span>
             {(() => {
               const tslOnly = lexiconEntries.filter(
                 (e) => e.category !== '數字（固定）' && e.category !== '英文（固定）'
               );
-              const specialOnes = tslOnly.filter((e) => e.specialAction === 'clear_screen_3x');
-              const regularOnes = tslOnly.filter((e) => e.specialAction !== 'clear_screen_3x');
-              return [...regularOnes.slice(0, 7), ...specialOnes.slice(0, 2)];
+              const specialOnes = tslOnly.filter((e) => e.specialAction !== null);
+              const regularOnes = tslOnly.filter((e) => e.specialAction === null);
+              return [...regularOnes.slice(0, 6), ...specialOnes.slice(0, 3)];
             })().map((entry) => (
               <button
                 key={entry.id}
@@ -2691,22 +2910,76 @@ export function SignStudio({
                 onClick={() => addQuickEntryToQueue(entry)}
                 title={
                   entry.specialAction === 'clear_screen_3x'
-                    ? '特殊功能：連續比（或連點）3 次清除翻譯句子與發聲畫面'
-                    : undefined
+                    ? '特殊觸發：比一次（或點一次）立即清除翻譯句子與發聲畫面'
+                    : entry.specialAction === 'backspace_last'
+                      ? '特殊觸發：退回「翻譯句子與發聲」上一個字／字詞'
+                      : undefined
                 }
                 className={`inline-flex min-h-[34px] items-center gap-1 rounded-full border px-3 text-xs font-semibold ${
-                  entry.specialAction === 'clear_screen_3x'
+                  entry.specialAction
                     ? 'border-[var(--accent-nmm)] bg-[var(--accent-nmm-soft)] text-[var(--accent-nmm)] hover:bg-[var(--accent-nmm)] hover:text-white'
                     : 'border-[var(--border-subtle)] bg-[var(--bg-paper)] text-[var(--ink-primary)] hover:border-[var(--accent-sign)] hover:bg-[var(--accent-sign-soft)]'
                 }`}
               >
                 <span>{entry.topDisplayTerm}</span>
                 {entry.specialAction === 'clear_screen_3x' && (
-                  <span className="text-[10px] opacity-85">×3清</span>
+                  <span className="text-[10px] opacity-85">✕清畫面</span>
+                )}
+                {entry.specialAction === 'backspace_last' && (
+                  <span className="text-[10px] opacity-85">⌫退字</span>
                 )}
               </button>
             ))}
           </div>
+
+          {/* Curator Quick-Pick Bar: modify ANY lexicon word's skeleton right inside Live Studio! */}
+          {isCurator && lexiconEntries.length > 0 && (() => {
+            const selectedEntry =
+              lexiconEntries.find((e) => String(e.id) === curatorEditEntryId) ??
+              lexiconEntries[0];
+            const skCount = selectedEntry?.canonicalMotions?.length ?? 0;
+            return (
+              <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-[var(--border-subtle)] pt-2.5">
+                <span className="text-[11px] font-bold text-[var(--accent-nmm)]">
+                  管理員修改骨架：
+                </span>
+                <select
+                  aria-label="選擇要修改骨架的詞庫詞彙"
+                  value={selectedEntry ? String(selectedEntry.id) : ''}
+                  onChange={(e) => setCuratorEditEntryId(e.target.value)}
+                  className="min-h-[32px] max-w-[165px] flex-1 rounded-lg border border-[var(--border-subtle)] bg-white px-2 text-xs font-semibold text-[var(--ink-primary)]"
+                >
+                  {lexiconEntries.map((entry) => (
+                    <option key={entry.id} value={String(entry.id)}>
+                      {entry.term}（{entry.canonicalMotions?.length ?? 0}/3）
+                    </option>
+                  ))}
+                </select>
+                {selectedEntry && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={recordingSlotIndex !== null}
+                      onClick={() => void curatorEditLexiconSkeleton(selectedEntry, 'replace', 0)}
+                      className="inline-flex min-h-[32px] items-center gap-1 rounded-lg bg-[var(--accent-sign)] px-2.5 text-xs font-bold text-white hover:bg-[var(--accent-sign-hover)] disabled:opacity-45"
+                    >
+                      <Camera className="h-3 w-3" aria-hidden="true" />
+                      修改骨架
+                    </button>
+                    <button
+                      type="button"
+                      disabled={recordingSlotIndex !== null || skCount >= 3}
+                      onClick={() => void curatorEditLexiconSkeleton(selectedEntry, 'append', skCount)}
+                      className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-[var(--accent-sign)] bg-[var(--accent-sign-soft)] px-2 text-xs font-bold text-[var(--accent-sign)] hover:bg-[var(--accent-sign)] hover:text-white disabled:opacity-45"
+                    >
+                      <Plus className="h-3 w-3" aria-hidden="true" />
+                      新增({skCount}/3)
+                    </button>
+                  </>
+                )}
+              </div>
+            );
+          })()}
         </div>
         </section>
       </div>
@@ -2873,27 +3146,44 @@ export function SignStudio({
         </form>
       </dialog>
 
-      {/* Native <dialog>: Enlarged Skeleton Reader & Quality Inspector */}
+      {/* Native <dialog>: Enlarged Skeleton Reader & Curator Skeleton Editor */}
       <dialog ref={skeletonInspectDialogRef} aria-labelledby="skeleton-inspect-title">
         {inspectingSkeleton && (() => {
-          const sample = inspectingSkeleton.samples[inspectingSkeleton.activeIdx];
-          if (!sample) return null;
-          const leftFrames = sample.frames.filter((f) => f.hasLeftHand).length;
-          const rightFrames = sample.frames.filter((f) => f.hasRightHand).length;
-          const anyHandFrames = sample.frames.filter((f) => f.hasLeftHand || f.hasRightHand).length;
-          const handPct = Math.round((anyHandFrames / Math.max(1, sample.frames.length)) * 100);
-          const kbSize = (JSON.stringify(sample).length / 1024).toFixed(1);
           const targetSlot =
             inspectingSkeleton.slotIndex !== undefined
               ? slots.find((s) => s.slotIndex === inspectingSkeleton.slotIndex)
               : undefined;
+          const targetLexEntry =
+            inspectingSkeleton.lexiconEntryId !== undefined
+              ? lexiconEntries.find((e) => e.id === inspectingSkeleton.lexiconEntryId)
+              : undefined;
+          const liveSamples =
+            targetLexEntry?.canonicalMotions ??
+            targetSlot?.samples ??
+            inspectingSkeleton.samples;
+          const activeIdx =
+            liveSamples.length > 0
+              ? Math.min(inspectingSkeleton.activeIdx, liveSamples.length - 1)
+              : 0;
+          const sample = liveSamples[activeIdx] ?? null;
+          const leftFrames = sample ? sample.frames.filter((f) => f.hasLeftHand).length : 0;
+          const rightFrames = sample ? sample.frames.filter((f) => f.hasRightHand).length : 0;
+          const anyHandFrames = sample
+            ? sample.frames.filter((f) => f.hasLeftHand || f.hasRightHand).length
+            : 0;
+          const handPct = sample
+            ? Math.round((anyHandFrames / Math.max(1, sample.frames.length)) * 100)
+            : 0;
+          const kbSize = sample ? (JSON.stringify(sample).length / 1024).toFixed(1) : '0.0';
 
           return (
             <div className="p-5">
               <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-3">
                 <div>
                   <h2 id="skeleton-inspect-title" className="text-lg font-bold text-[var(--ink-primary)]">
-                    讀取骨架檢查：「{inspectingSkeleton.title}」
+                    {isCurator && targetLexEntry
+                      ? `修改骨架：「${inspectingSkeleton.title}」`
+                      : `讀取骨架檢查：「${inspectingSkeleton.title}」`}
                   </h2>
                   <p className="text-xs text-[var(--ink-secondary)]">
                     即時重播實際儲存的純字符骨架參數（無任何影音檔），確認手形與動作正確。
@@ -2912,7 +3202,7 @@ export function SignStudio({
               {/* Switch between skeletons #1..#3 */}
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5">
-                  {inspectingSkeleton.samples.map((m, idx) => (
+                  {liveSamples.map((m, idx) => (
                     <button
                       key={m.id || idx}
                       type="button"
@@ -2922,7 +3212,7 @@ export function SignStudio({
                         )
                       }
                       className={`tabular-nums min-h-[34px] rounded-lg px-3 text-xs font-bold ${
-                        idx === inspectingSkeleton.activeIdx
+                        idx === activeIdx
                           ? 'bg-[var(--accent-sign)] text-white'
                           : 'border border-[var(--border-subtle)] bg-white text-[var(--ink-primary)] hover:bg-[var(--bg-muted)]'
                       }`}
@@ -2932,77 +3222,130 @@ export function SignStudio({
                   ))}
                 </div>
                 <span className="tabular-nums rounded-full bg-[var(--accent-sign-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--accent-sign)]">
-                  共 {inspectingSkeleton.samples.length} / 3 組骨架
+                  共 {liveSamples.length} / 3 組骨架
                 </span>
               </div>
 
-              {/* Large Skeleton Animation Canvas */}
-              <div className="mt-4 flex flex-col items-center gap-4 sm:flex-row sm:items-start">
-                <div className="shrink-0">
-                  <SkeletonPreview
-                    motion={sample}
-                    width={280}
-                    height={200}
-                    label={`${inspectingSkeleton.title} 放大骨架 #${inspectingSkeleton.activeIdx + 1} 重播`}
-                  />
-                </div>
+              {/* Large Skeleton Animation Canvas or Empty State */}
+              {sample ? (
+                <div className="mt-4 flex flex-col items-center gap-4 sm:flex-row sm:items-start">
+                  <div className="shrink-0">
+                    <SkeletonPreview
+                      motion={sample}
+                      width={280}
+                      height={200}
+                      label={`${inspectingSkeleton.title} 放大骨架 #${activeIdx + 1} 重播`}
+                    />
+                  </div>
 
-                <dl className="grid flex-1 grid-cols-2 gap-2 text-xs">
-                  <div className="rounded-xl bg-[var(--bg-paper)] p-2.5">
-                    <dt className="text-[var(--ink-secondary)]">有效影格數</dt>
-                    <dd className="tabular-nums mt-0.5 text-base font-bold text-[var(--ink-primary)]">
-                      {sample.frameCount} 幀
-                    </dd>
-                  </div>
-                  <div className="rounded-xl bg-[var(--bg-paper)] p-2.5">
-                    <dt className="text-[var(--ink-secondary)]">手部偵測完整度</dt>
-                    <dd className="tabular-nums mt-0.5 text-base font-bold text-[var(--accent-sign)]">
-                      {handPct}%
-                    </dd>
-                  </div>
-                  <div className="rounded-xl bg-[var(--bg-paper)] p-2.5">
-                    <dt className="text-[var(--ink-secondary)]">左右手偵測幀</dt>
-                    <dd className="tabular-nums mt-0.5 font-bold text-[var(--ink-primary)]">
-                      左 {leftFrames} ／ 右 {rightFrames}
-                    </dd>
-                  </div>
-                  <div className="rounded-xl bg-[var(--bg-paper)] p-2.5">
-                    <dt className="text-[var(--ink-secondary)]">純字符資料量</dt>
-                    <dd className="tabular-nums mt-0.5 font-bold text-[var(--ink-primary)]">
-                      {kbSize} KB（0 影音）
-                    </dd>
-                  </div>
-                  <div className="col-span-2 rounded-xl bg-[var(--accent-nmm-soft)] p-2.5">
-                    <dt className="font-semibold text-[var(--accent-nmm)]">非手控表情語氣（NMM）</dt>
-                    <dd className="mt-1 text-[var(--ink-primary)]">
-                      判定：{TONE_LABELS[sample.nmmSummary.toneTag]}（挑眉{' '}
-                      {Math.round(sample.nmmSummary.browRaise * 100)}%・微笑{' '}
-                      {Math.round(sample.nmmSummary.smile * 100)}%・搖頭{' '}
-                      {Math.round(sample.nmmSummary.headShake * 100)}%）
-                    </dd>
-                  </div>
-                </dl>
-              </div>
+                  <dl className="grid flex-1 grid-cols-2 gap-2 text-xs">
+                    <div className="rounded-xl bg-[var(--bg-paper)] p-2.5">
+                      <dt className="text-[var(--ink-secondary)]">有效影格數</dt>
+                      <dd className="tabular-nums mt-0.5 text-base font-bold text-[var(--ink-primary)]">
+                        {sample.frameCount} 幀
+                      </dd>
+                    </div>
+                    <div className="rounded-xl bg-[var(--bg-paper)] p-2.5">
+                      <dt className="text-[var(--ink-secondary)]">手部偵測完整度</dt>
+                      <dd className="tabular-nums mt-0.5 text-base font-bold text-[var(--accent-sign)]">
+                        {handPct}%
+                      </dd>
+                    </div>
+                    <div className="rounded-xl bg-[var(--bg-paper)] p-2.5">
+                      <dt className="text-[var(--ink-secondary)]">左右手偵測幀</dt>
+                      <dd className="tabular-nums mt-0.5 font-bold text-[var(--ink-primary)]">
+                        左 {leftFrames} ／ 右 {rightFrames}
+                      </dd>
+                    </div>
+                    <div className="rounded-xl bg-[var(--bg-paper)] p-2.5">
+                      <dt className="text-[var(--ink-secondary)]">純字符資料量</dt>
+                      <dd className="tabular-nums mt-0.5 font-bold text-[var(--ink-primary)]">
+                        {kbSize} KB（0 影音）
+                      </dd>
+                    </div>
+                    <div className="col-span-2 rounded-xl bg-[var(--accent-nmm-soft)] p-2.5">
+                      <dt className="font-semibold text-[var(--accent-nmm)]">非手控表情語氣（NMM）</dt>
+                      <dd className="mt-1 text-[var(--ink-primary)]">
+                        判定：{TONE_LABELS[sample.nmmSummary.toneTag]}（挑眉{' '}
+                        {Math.round(sample.nmmSummary.browRaise * 100)}%・微笑{' '}
+                        {Math.round(sample.nmmSummary.smile * 100)}%・搖頭{' '}
+                        {Math.round(sample.nmmSummary.headShake * 100)}%）
+                      </dd>
+                    </div>
+                  </dl>
+                </div>
+              ) : (
+                <div className="mt-4 rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-paper)] p-6 text-center text-sm text-[var(--ink-secondary)]">
+                  「{inspectingSkeleton.title}」目前尚未錄製骨架，請點下方「新增骨架」開始拍攝。
+                </div>
+              )}
 
               <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-3">
-                {targetSlot ? (
+                {targetSlot && sample ? (
                   <button
                     type="button"
                     onClick={() => {
-                      const removeIdx = inspectingSkeleton.activeIdx;
                       skeletonInspectDialogRef.current?.close();
-                      void removeSlotSkeleton(targetSlot, removeIdx);
+                      void removeSlotSkeleton(targetSlot, activeIdx);
                     }}
                     className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-[var(--accent-reject)]/50 bg-[var(--accent-reject-soft)] px-3.5 text-xs font-bold text-[var(--accent-reject)]"
                   >
                     <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                     刪除此組骨架（重錄）
                   </button>
+                ) : isCurator && targetLexEntry && sample ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      skeletonInspectDialogRef.current?.close();
+                      void curatorEditLexiconSkeleton(targetLexEntry, 'remove', activeIdx);
+                    }}
+                    className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-[var(--accent-reject)]/50 bg-[var(--accent-reject-soft)] px-3.5 text-xs font-bold text-[var(--accent-reject)]"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    刪除此組骨架
+                  </button>
                 ) : (
                   <span />
                 )}
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  {isCurator && targetLexEntry && (
+                    <>
+                      {sample && (
+                        <button
+                          type="button"
+                          disabled={recordingSlotIndex !== null}
+                          onClick={() => {
+                            skeletonInspectDialogRef.current?.close();
+                            void curatorEditLexiconSkeleton(targetLexEntry, 'replace', activeIdx);
+                          }}
+                          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[var(--accent-sign)] px-3.5 text-xs font-bold text-white hover:bg-[var(--accent-sign-hover)] disabled:opacity-45"
+                        >
+                          <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+                          修改骨架 #{activeIdx + 1}
+                        </button>
+                      )}
+                      {liveSamples.length < 3 && (
+                        <button
+                          type="button"
+                          disabled={recordingSlotIndex !== null}
+                          onClick={() => {
+                            skeletonInspectDialogRef.current?.close();
+                            void curatorEditLexiconSkeleton(targetLexEntry, 'append', 0);
+                          }}
+                          className={`inline-flex min-h-[40px] items-center gap-1 rounded-xl px-3.5 text-xs font-bold disabled:opacity-45 ${
+                            !sample
+                              ? 'bg-[var(--accent-sign)] text-white hover:bg-[var(--accent-sign-hover)]'
+                              : 'border border-[var(--accent-sign)] bg-[var(--accent-sign-soft)] text-[var(--accent-sign)] hover:bg-[var(--accent-sign)] hover:text-white'
+                          }`}
+                        >
+                          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                          新增骨架
+                        </button>
+                      )}
+                    </>
+                  )}
                   {targetSlot && (
                     <button
                       type="button"

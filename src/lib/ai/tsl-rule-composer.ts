@@ -28,7 +28,39 @@ const EN_GLOSS_DICT: Record<string, string> = {
   等一下: 'wait a moment',
   愛你: 'love you',
   咖啡: 'coffee',
+  冰咖啡: 'iced coffee',
+  熱咖啡: 'hot coffee',
   美式咖啡: 'Americano',
+  拿鐵: 'latte',
+  茶: 'tea',
+  奶茶: 'milk tea',
+  無糖: 'sugar-free',
+  有糖: 'with sugar',
+  微糖: 'lightly sweetened',
+  半糖: 'half sugar',
+  少糖: 'less sugar',
+  全糖: 'regular sugar',
+  去冰: 'no ice',
+  微冰: 'light ice',
+  少冰: 'less ice',
+  正常冰: 'regular ice',
+  大杯: 'large',
+  中杯: 'medium',
+  小杯: 'small',
+  不辣: 'not spicy',
+  小辣: 'mildly spicy',
+  中辣: 'medium spicy',
+  大辣: 'extra spicy',
+  不要香菜: 'no cilantro',
+  不要蔥: 'no green onions',
+  要袋子: 'need a bag',
+  不要袋子: 'no bag needed',
+  要載具: 'save receipt to barcode',
+  沒問題: 'no problem',
+  沒關係: "it's okay",
+  有空: 'free / available',
+  沒空: 'busy / not available',
+  不舒服: 'not feeling well',
   '台北 101': 'Taipei 101',
 };
 
@@ -164,6 +196,58 @@ export function composeTslLocally(req: ComposeRequest): ComposeResponse {
     zhSentence = '非常謝謝你！';
     grammarNote = '搭配微笑／點頭非手控訊號，強化禮貌致意語氣。';
     alternatives.push('謝謝你的幫忙！', '真的非常感謝。');
+  } else if (
+    merged.some((m) =>
+      [
+        '無糖',
+        '有糖',
+        '微糖',
+        '半糖',
+        '少糖',
+        '全糖',
+        '去冰',
+        '微冰',
+        '少冰',
+        '正常冰',
+        '大杯',
+        '中杯',
+        '小杯',
+        '不辣',
+        '小辣',
+        '中辣',
+        '大辣',
+        '不要香菜',
+        '不要蔥',
+      ].includes(m)
+    ) &&
+    merged.some((m) => /coffee|咖啡|茶|拿鐵|水|奶|喝|吃|麵|飯/i.test(m))
+  ) {
+    const modSet = new Set([
+      '無糖',
+      '有糖',
+      '微糖',
+      '半糖',
+      '少糖',
+      '全糖',
+      '去冰',
+      '微冰',
+      '少冰',
+      '正常冰',
+      '大杯',
+      '中杯',
+      '小杯',
+      '不辣',
+      '小辣',
+      '中辣',
+      '大辣',
+      '不要香菜',
+      '不要蔥',
+    ]);
+    const modifiers = merged.filter((m) => modSet.has(m));
+    const items = merged.filter((m) => !modSet.has(m) && m !== '我' && m !== '要');
+    zhSentence = `你好，我要${modifiers.join('、')}${smartJoinZh(items)}，謝謝。`;
+    grammarNote = '已自動合併台灣手語餐飲複合詞（如「有＋糖 → 有糖」、「沒有＋糖 → 無糖」），組成自然點餐口語。';
+    alternatives.push(`請問可以做${modifiers.join('、')}的${smartJoinZh(items)}嗎？`, `${smartJoinZh(items)}，${modifiers.join('、')}，謝謝！`);
   } else if (hasNumber && merged.some((m) => /coffee|咖啡|喝水|吃飯/i.test(m))) {
     zhSentence = `你好，我要 ${joined}，謝謝。`;
     grammarNote = '偵測到數字與餐飲詞彙組合，轉為自然點餐口語並保留中英數間距。';

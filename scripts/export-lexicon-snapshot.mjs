@@ -146,7 +146,10 @@ const entries = rows.map((r) => {
     synonyms,
     topDisplayTerm,
     userVote: null,
-    specialAction: r.special_action === 'clear_screen_3x' ? 'clear_screen_3x' : null,
+    specialAction:
+      r.special_action === 'clear_screen_3x' || r.special_action === 'backspace_last'
+        ? r.special_action
+        : null,
     expiresAt: r.expires_at ?? null,
     daysRemaining: null,
     createdAt: r.created_at,

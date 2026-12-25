@@ -3,7 +3,7 @@ export type SignRegion = 'general' | 'north' | 'central' | 'south';
 export type LexiconStatus = 'community_staging' | 'verified' | 'disputed' | 'archived';
 export type OutputLanguage = 'zh-TW' | 'en' | 'bilingual';
 export type LiveRecognitionMode = 'tsl_words' | 'digits' | 'english';
-export type SpecialAction = 'clear_screen_3x';
+export type SpecialAction = 'clear_screen_3x' | 'backspace_last';
 export type NmmToneTag =
   | 'neutral'
   | 'question_yn'

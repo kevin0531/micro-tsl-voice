@@ -14,7 +14,7 @@ import type {
 } from '@/types/sign';
 
 const STORAGE_KEYS = {
-  entries: 'tsl_ghpages_entries_v1',
+  entries: 'tsl_ghpages_entries_v2',
   slots: 'tsl_ghpages_slots_v1',
   contributor: 'tsl_ghpages_contributor_v1',
   logs: 'tsl_ghpages_logs_v1',
@@ -385,7 +385,10 @@ export function installStaticApiFallback(initialEntries: LexiconEntry[]): void {
           synonyms: [],
           topDisplayTerm: term,
           userVote: 'confirm',
-          specialAction: body.specialAction === 'clear_screen_3x' ? 'clear_screen_3x' : null,
+          specialAction:
+            body.specialAction === 'clear_screen_3x' || body.specialAction === 'backspace_last'
+              ? (body.specialAction as SpecialAction)
+              : null,
           expiresAt: isCurator ? null : new Date(Date.now() + 7 * 86_400_000).toISOString(),
           daysRemaining: isCurator ? null : 7,
           createdAt: now,
@@ -487,7 +490,9 @@ export function installStaticApiFallback(initialEntries: LexiconEntry[]): void {
         if (typeof body.nmmNote === 'string') target.nmmNote = body.nmmNote.trim();
         if (body.specialAction !== undefined) {
           target.specialAction =
-            body.specialAction === 'clear_screen_3x' ? ('clear_screen_3x' as SpecialAction) : null;
+            body.specialAction === 'clear_screen_3x' || body.specialAction === 'backspace_last'
+              ? (body.specialAction as SpecialAction)
+              : null;
         }
         const motions = [...(target.canonicalMotions ?? [])];
         if (body.replaceMotion && typeof body.replaceMotionIndex === 'number') {

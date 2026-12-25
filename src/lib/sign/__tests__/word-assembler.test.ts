@@ -62,4 +62,24 @@ describe('Context-Aware Fingerspelling & Look-alike Word Assembler', () => {
   it('handles raw term list assembly cleanly', () => {
     expect(assembleRawTermList(['我', 'L', '0', '2', 'E', '你'])).toEqual(['我', 'love', '你']);
   });
+
+  it('merges TSL compound pairs like 沒有 + 糖 -> 無糖, 有 + 糖 -> 有糖, and broader Chinese/TSL modifiers', () => {
+    expect(assembleGlossQueue([tok('沒有'), tok('糖')]).map((t) => t.term)).toEqual(['無糖']);
+    expect(assembleGlossQueue([tok('糖'), tok('沒有')]).map((t) => t.term)).toEqual(['無糖']);
+    expect(assembleGlossQueue([tok('有'), tok('糖')]).map((t) => t.term)).toEqual(['有糖']);
+    expect(assembleGlossQueue([tok('糖'), tok('有')]).map((t) => t.term)).toEqual(['有糖']);
+    expect(assembleGlossQueue([tok('咖啡'), tok('冰'), tok('有'), tok('糖')]).map((t) => t.term)).toEqual([
+      '冰咖啡',
+      '有糖',
+    ]);
+    expect(assembleRawTermList(['大', '杯', '熱', '咖啡', '不要', '糖', '不要', '袋子'])).toEqual([
+      '大杯',
+      '熱咖啡',
+      '無糖',
+      '不要袋子',
+    ]);
+    expect(assembleRawTermList(['我', '不', '舒服', '很', '累'])).toEqual(['我', '不舒服', '很累']);
+    // Does not over-merge normal subject + verb phrases
+    expect(assembleRawTermList(['我', '吃飯'])).toEqual(['我', '吃飯']);
+  });
 });

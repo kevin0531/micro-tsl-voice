@@ -31,7 +31,7 @@ const createLexiconSchema = z.object({
   canonicalMotion: motionSampleSchema.nullable().optional(),
   canonicalMotions: z.array(motionSampleSchema).max(ANTI_VANDALISM_POLICY.maxSkeletonsPerSign).optional(),
   initialSynonyms: z.array(z.string().min(1).max(36)).max(4).default([]),
-  specialAction: z.enum(['clear_screen_3x']).nullable().optional(),
+  specialAction: z.enum(['clear_screen_3x', 'backspace_last']).nullable().optional(),
 });
 
 export async function GET(request: Request) {

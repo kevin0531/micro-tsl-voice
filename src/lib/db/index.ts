@@ -653,7 +653,9 @@ export function listLexiconEntries(options: {
       topDisplayTerm,
       userVote: userVoteRaw === 'confirm' || userVoteRaw === 'reject' ? userVoteRaw : null,
       specialAction:
-        r.special_action === 'clear_screen_3x' ? ('clear_screen_3x' as SpecialAction) : null,
+        r.special_action === 'clear_screen_3x' || r.special_action === 'backspace_last'
+          ? (r.special_action as SpecialAction)
+          : null,
       expiresAt,
       daysRemaining,
       createdAt: r.created_at,

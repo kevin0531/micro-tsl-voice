@@ -1798,7 +1798,7 @@ export function LexiconBoard({
           )}
           <div className="mt-3">
             <label htmlFor="curator-pass" className="block text-xs font-semibold">
-              管理員通行碼（本機預設：<code>TSL-ADMIN-2026</code>，可於 <code>.env.local</code> 的 <code>CURATOR_PASSCODE</code> 自訂）
+              管理員通行碼（由詞庫維護者保管，可於 <code>.env.local</code> 的 <code>CURATOR_PASSCODE</code> 自訂）
             </label>
             <input
               id="curator-pass"

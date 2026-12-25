@@ -23,28 +23,34 @@ function compactMotion(m) {
     frameCount: m.frameCount,
     durationMs: m.durationMs,
     nmmSummary: m.nmmSummary,
-    frames: m.frames.map((f) => ({
-      t: round3(f.t),
-      vec: Array.isArray(f.vec) ? f.vec.map(round4) : [],
-      hasLeftHand: Boolean(f.hasLeftHand),
-      hasRightHand: Boolean(f.hasRightHand),
-      previewLeft: Array.isArray(f.previewLeft)
-        ? f.previewLeft.map((p) => ({ x: round3(p.x), y: round3(p.y) }))
-        : null,
-      previewRight: Array.isArray(f.previewRight)
-        ? f.previewRight.map((p) => ({ x: round3(p.x), y: round3(p.y) }))
-        : null,
-      nmm: f.nmm
-        ? {
-            browRaise: round3(f.nmm.browRaise),
-            browFurrow: round3(f.nmm.browFurrow),
-            smile: round3(f.nmm.smile),
-            mouthOpen: round3(f.nmm.mouthOpen),
-            headYaw: round3(f.nmm.headYaw),
-            headPitch: round3(f.nmm.headPitch),
-          }
-        : { browRaise: 0, browFurrow: 0, smile: 0, mouthOpen: 0, headYaw: 0, headPitch: 0 },
-    })),
+    frames: m.frames.map((f, idx) => {
+      // Keep full 24-frame recognition vectors (3-decimal precision) while halving redundant preview keyframes for fast mobile load & Safari localStorage safety
+      const keepPreview = idx % 2 === 0;
+      return {
+        t: round3(f.t),
+        vec: Array.isArray(f.vec) ? f.vec.map(round3) : [],
+        hasLeftHand: Boolean(f.hasLeftHand),
+        hasRightHand: Boolean(f.hasRightHand),
+        previewLeft:
+          keepPreview && Array.isArray(f.previewLeft)
+            ? f.previewLeft.map((p) => ({ x: round3(p.x), y: round3(p.y) }))
+            : null,
+        previewRight:
+          keepPreview && Array.isArray(f.previewRight)
+            ? f.previewRight.map((p) => ({ x: round3(p.x), y: round3(p.y) }))
+            : null,
+        nmm: f.nmm
+          ? {
+              browRaise: round3(f.nmm.browRaise),
+              browFurrow: round3(f.nmm.browFurrow),
+              smile: round3(f.nmm.smile),
+              mouthOpen: round3(f.nmm.mouthOpen),
+              headYaw: round3(f.nmm.headYaw),
+              headPitch: round3(f.nmm.headPitch),
+            }
+          : { browRaise: 0, browFurrow: 0, smile: 0, mouthOpen: 0, headYaw: 0, headPitch: 0 },
+      };
+    }),
   };
 }
 

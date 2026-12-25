@@ -1,7 +1,11 @@
 'use client';
 
 import { composeTslLocally } from '@/lib/ai/tsl-rule-composer';
-import { ANTI_VANDALISM_POLICY } from '@/lib/security/anti-vandalism';
+import {
+  ANTI_VANDALISM_POLICY,
+  validateNoteContent,
+  validateTermContent,
+} from '@/lib/security/anti-vandalism';
 import type {
   AuditLogItem,
   ComposeRequest,
@@ -327,11 +331,16 @@ export function installStaticApiFallback(initialEntries: LexiconEntry[]): void {
         return jsonResponse({ contributor, sort, entries: sortEntries(entries, sort) });
       }
       if (method === 'POST') {
-        const term = String(body.term ?? '').trim();
-        const meaning = String(body.meaning ?? '').trim();
-        if (!term || !meaning) {
-          return jsonResponse({ error: '請填寫詞彙名稱與定義說明。' }, 400);
+        const termCheck = validateTermContent(String(body.term ?? ''), '詞彙名稱');
+        if (!termCheck.ok || !termCheck.sanitized) {
+          return jsonResponse({ error: termCheck.reason ?? '請填寫有效的詞彙名稱。' }, 400);
         }
+        const meaningCheck = validateNoteContent(String(body.meaning ?? ''), 200);
+        if (!meaningCheck.ok || !meaningCheck.sanitized) {
+          return jsonResponse({ error: meaningCheck.reason ?? '請填寫詞彙定義說明。' }, 400);
+        }
+        const term = termCheck.sanitized;
+        const meaning = meaningCheck.sanitized;
         const incomingMotions = Array.isArray(body.canonicalMotions)
           ? (body.canonicalMotions as MotionSample[]).slice(0, 3)
           : body.canonicalMotion
@@ -442,10 +451,11 @@ export function installStaticApiFallback(initialEntries: LexiconEntry[]): void {
       const id = Number(synMatch[1]);
       const target = entries.find((e) => e.id === id);
       if (!target) return jsonResponse({ error: '找不到目標詞彙。' }, 404);
-      const synTerm = String(body.synonymTerm ?? '').trim();
-      if (!synTerm || synTerm === target.term) {
-        return jsonResponse({ error: '請輸入與主詞不同的近義詞。' }, 400);
+      const synCheck = validateTermContent(String(body.synonymTerm ?? ''), '近義詞');
+      if (!synCheck.ok || !synCheck.sanitized || synCheck.sanitized === target.term) {
+        return jsonResponse({ error: synCheck.reason ?? '請輸入與主詞不同的近義詞。' }, 400);
       }
+      const synTerm = synCheck.sanitized;
       target.synonyms.push({
         id: Date.now(),
         entryId: id,

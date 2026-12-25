@@ -68,13 +68,17 @@ export function SkeletonPreview({
       return;
     }
 
+    const previewFrames = motion.frames.filter((f) => f.previewLeft || f.previewRight);
+    const activeFrames = previewFrames.length > 0 ? previewFrames : motion.frames;
+    const frameIntervalMs = activeFrames.length <= 14 ? 130 : 80;
+
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let rafId = 0;
     let frameIdx = 0;
     let lastTime = 0;
 
     const renderFrame = (idx: number) => {
-      const f = motion.frames[idx % motion.frames.length];
+      const f = activeFrames[idx % activeFrames.length];
       ctx.clearRect(0, 0, width, height);
       ctx.fillStyle = '#f2f6f4';
       ctx.fillRect(0, 0, width, height);
@@ -104,18 +108,18 @@ export function SkeletonPreview({
 
       // Subtle progress bar at bottom
       ctx.fillStyle = '#0f6b5e';
-      ctx.fillRect(0, height - 3, width * ((idx + 1) / motion.frames.length), 3);
+      ctx.fillRect(0, height - 3, width * ((idx + 1) / activeFrames.length), 3);
     };
 
     if (reducedMotion) {
-      renderFrame(Math.floor(motion.frames.length / 2));
+      renderFrame(Math.floor(activeFrames.length / 2));
       return;
     }
 
     const tick = (ts: number) => {
-      if (ts - lastTime >= 80) {
+      if (ts - lastTime >= frameIntervalMs) {
         renderFrame(frameIdx);
-        frameIdx = (frameIdx + 1) % motion.frames.length;
+        frameIdx = (frameIdx + 1) % activeFrames.length;
         lastTime = ts;
       }
       rafId = requestAnimationFrame(tick);

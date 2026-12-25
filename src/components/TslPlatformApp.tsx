@@ -316,9 +316,14 @@ export function TslPlatformApp({
           <p>
             台灣手語是一套完整的自然語言，結合<strong>手形、位置、動作、臉部表情與身體姿態</strong>。
           </p>
-          <p className="font-medium text-[var(--ink-primary)]">
-            不存影音檔 • 端側 0 Token 骨架辨識 • 詞庫審查防破壞
-          </p>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <p className="font-medium text-[var(--ink-primary)]">
+              不存影音檔 • 端側 0 Token 骨架辨識 • 詞庫審查防破壞
+            </p>
+            <span className="text-[11px] text-[var(--ink-secondary)]/70">
+              Vibe coded by 小凱 (2026)
+            </span>
+          </div>
         </div>
       </footer>
     </div>

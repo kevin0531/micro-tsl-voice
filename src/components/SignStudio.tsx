@@ -2982,6 +2982,11 @@ export function SignStudio({
           })()}
         </div>
         </section>
+
+        {/* Quiet signature at very bottom of mobile scrollable pane */}
+        <p className="order-5 pb-2 pt-1 text-center text-[10px] text-[var(--ink-secondary)]/55 lg:hidden">
+          Vibe coded by 小凱 (2026)
+        </p>
       </div>
 
       {/* Native <dialog>: Edit / Define Personal Sign (1..5 different terms per sign) */}
